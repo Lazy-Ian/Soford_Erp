@@ -17,6 +17,9 @@ function emptyDraft(): ProductDraft {
     brandName: '',
     modelNumber: '',
     language: 'en_US',
+    websiteCategory: '',
+    websiteOptions: '',
+    websiteTranslations: '',
     categoryId: '',
     categoryName: '',
     categoryPath: '',
@@ -270,6 +273,22 @@ export function ProductEditor({ product, saving, onClose, onSave }: {
         <fieldset>
           <legend>类目与属性</legend>
           <div className="grid four">
+            <label>官网分类（同步后生效）
+              <select value={form.websiteCategory ?? ''} onChange={(e) => set('websiteCategory', e.target.value)}>
+                <option value="">按商品标题自动识别</option>
+                <option value="gym-tiles">健身房橡胶地垫</option>
+                <option value="rubber-rolls">橡胶卷材</option>
+                <option value="outdoor-playground">户外与游乐场</option>
+                <option value="artificial-grass">人造草坪</option>
+                <option value="eva-mats">EVA 地垫</option>
+              </select>
+            </label>
+            <label className="span2">官网可选规格（同步后生效，每行一个完整组合 | 图片序号 1–6，须共用价格和起订量）
+              <textarea value={form.websiteOptions ?? ''} onChange={e => set('websiteOptions', e.target.value)} placeholder="Black 20mm | 1" />
+            </label>
+            <label className="span2">官网译文（每行 语言 | Title、Description 或英文规格名 | 纯文本）
+              <textarea value={form.websiteTranslations ?? ''} onChange={e=>set('websiteTranslations',e.target.value)} placeholder="zh | Title | 商品中文标题" />
+            </label>
             <label>类目 ID *<input value={form.categoryId} onChange={(e) => set('categoryId', e.target.value)} placeholder="Alibaba 叶子类目 ID" /></label>
             <label className="span2">类目名称 / 路径<input value={form.categoryPath || form.categoryName} onChange={(e) => set('categoryPath', e.target.value)} /></label>
             <div className="inline-actions">

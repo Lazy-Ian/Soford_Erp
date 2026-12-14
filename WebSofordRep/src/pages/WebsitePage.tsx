@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Check, Plus, Trash2 } from 'lucide-react'
-import { api, errorText, post, type WebsiteContact, type WebsiteProfile, type WebsiteTerms } from '../api'
+import { api, errorText, post, type WebsiteBlock, type WebsiteContact, type WebsiteProfile, type WebsiteTerms } from '../api'
 import { Spinner } from '../components/ui'
 import { useApp } from '../context'
 import { useInitialLoad } from '../hooks'
@@ -50,7 +50,7 @@ export function WebsitePage() {
     setLoadError('')
     try {
       const data = await api<WebsiteProfile>('/api/website/profile')
-      const next = { ...data, terms: { ...emptyTerms(), ...data.terms }, contacts: data.contacts ?? [] }
+      const next = { ...data, blocks:data.blocks ?? [], hidden:data.hidden ?? [], inboxBadge:data.inboxBadge ?? true, terms: { ...emptyTerms(), ...data.terms }, contacts: data.contacts ?? [] }
       setProfile(next)
       setBaseline(JSON.stringify(next))
     } catch (err) {
@@ -121,6 +121,9 @@ export function WebsitePage() {
           </label>
           <label className="field">国际站店铺链接
             <input value={profile.alibabaStore} maxLength={300} placeholder="https://….en.alibaba.com" onChange={(e) => patch({ alibabaStore: e.target.value })} />
+          </label>
+          <label className="field field-span">官网首页主图（留空时使用商品图）
+            <input type="url" value={profile.heroImage ?? ''} maxLength={1000} placeholder="https://…" onChange={(e) => patch({ heroImage: e.target.value })} />
           </label>
           <label className="field field-span">地址
             <input value={profile.address} maxLength={300} placeholder="街道、门牌、区、城市、国家" onChange={(e) => patch({ address: e.target.value })} />
@@ -207,6 +210,46 @@ export function WebsitePage() {
         </div>
         <p className="muted">交期和贸易条款会接在一起，替换首页「生产要多久」的回答。</p>
       </section>
+    <Operations profile={profile} patch={patch} />
     </fieldset>
   )
+}
+
+const kinds = { banner:'轮播图', category:'分类', product:'推荐商品与标签', scenario:'应用场景', factory:'工厂', certificate:'证书', case:'案例', faq:'常见问题' }
+const modules = { products:'分类', featured:'推荐', applications:'场景', why:'工厂', process:'流程', faq:'常见问题' }
+function Operations({profile,patch}:{profile:WebsiteProfile;patch:(v:Partial<WebsiteProfile>)=>void}) {
+  const rows = profile.blocks
+  function update(i:number, change:Partial<WebsiteBlock>) {
+    patch({blocks:rows.map((b,n)=>n===i ? {...b,...change} : b)})
+  }
+  function move(i:number,d:number) {
+    const next=rows.slice()
+    next.splice(i+d,0,...next.splice(i,1))
+    patch({blocks:next})
+  }
+  return <section className="card">
+    <strong>运营内容与站内提醒</strong>
+    <label><input type="checkbox" checked={profile.inboxBadge} onChange={e=>patch({inboxBadge:e.target.checked})}/>显示 ERP 新询盘角标（不发送邮件）</label>
+    <div className="inline-actions">首页显示
+      {Object.entries(modules).map(([id,name])=><label key={id}><input type="checkbox" checked={!profile.hidden.includes(id)} onChange={e=>patch({hidden:e.target.checked?profile.hidden.filter(x=>x!==id):[...profile.hidden,id]})}/>{name}</label>)}
+    </div>
+    <p>按列表顺序展示。相同类型和标识共用一组译文，优先当前语言，再取默认和英文。推荐填写官网公开 ID，标题用作标签。分类填写 gym-tiles、rubber-rolls、outdoor-playground、artificial-grass 或 eva-mats。其他标识使用字母、数字、横线或下划线。</p>
+    {rows.map((b,i)=><fieldset key={i}>
+      <div className="inline-actions">
+        <select aria-label="内容类型" value={b.kind} onChange={e=>update(i,{kind:e.target.value})}>{Object.entries(kinds).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
+        <input aria-label="唯一标识" placeholder="唯一标识" value={b.key} onChange={e=>update(i,{key:e.target.value.trim()})}/>
+        <select aria-label="语言" value={b.lang} onChange={e=>update(i,{lang:e.target.value})}>{['','en','zh','es','pt','fr','de','ru','ar'].map(l=><option value={l} key={l}>{l||'默认'}</option>)}</select>
+        <label><input type="checkbox" checked={b.paused} onChange={e=>update(i,{paused:e.target.checked})}/>暂停</label>
+        <button type="button" disabled={!i} onClick={()=>move(i,-1)}>上移</button>
+        <button type="button" disabled={i===rows.length-1} onClick={()=>move(i,1)}>下移</button>
+        <button type="button" onClick={()=>patch({blocks:rows.filter((_,n)=>n!==i)})}>删除</button>
+      </div>
+      <div className="grid four">
+        {(['title','text','image','mobile','link'] as const).map((field,n)=><label key={field}>{['标题 / 标签','正文','图片 HTTPS','手机图 HTTPS','跳转 HTTPS'][n]}<textarea value={b[field]} onChange={e=>update(i,{[field]:e.target.value})}/></label>)}
+      </div>
+      <details><summary>内容预览</summary><strong>{b.title}</strong><p>{b.text}</p>
+        {[b.image,b.mobile].map((url,n)=>url.startsWith('https://') && <img key={n} referrerPolicy="no-referrer" loading="lazy" width="220" src={url} alt={b.title}/>)}</details>
+    </fieldset>)}
+    <button type="button" onClick={()=>patch({blocks:[...rows,{kind:'banner',key:'',lang:'',title:'',text:'',image:'',mobile:'',link:'',paused:false}]})}>添加运营内容</button>
+  </section>
 }

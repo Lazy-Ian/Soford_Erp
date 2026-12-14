@@ -19,7 +19,7 @@ const SITE = {
   inquiryEndpoint: (() => {
     const host = location.hostname || "";
     const path = location.pathname || "/";
-    if (host === "localhost" || host === "127.0.0.1") return "http://localhost:5153/public/inquiries";
+    if ((host === "localhost" || host === "127.0.0.1") && (!location.port || location.port === "5180")) return "http://localhost:5153/public/inquiries";
     if (path === "/soford" || path.startsWith("/soford/")) return "/soford/public/inquiries";
     return "/public/inquiries";
   })(),
@@ -27,7 +27,7 @@ const SITE = {
   catalogEndpoint: (() => {
     const host = location.hostname || "";
     const path = location.pathname || "/";
-    if (host === "localhost" || host === "127.0.0.1") return "http://localhost:5153/public/products";
+    if ((host === "localhost" || host === "127.0.0.1") && (!location.port || location.port === "5180")) return "http://localhost:5153/public/products";
     if (path === "/soford" || path.startsWith("/soford/")) return "/soford/public/products";
     return "/public/products";
   })(),
@@ -36,7 +36,7 @@ const SITE = {
 const profileEndpoint = (() => {
   const host = location.hostname || "";
   const path = location.pathname || "/";
-  if (host === "localhost" || host === "127.0.0.1") return "http://localhost:5153/public/site";
+  if ((host === "localhost" || host === "127.0.0.1") && (!location.port || location.port === "5180")) return "http://localhost:5153/public/site";
   if (path === "/soford" || path.startsWith("/soford/")) return "/soford/public/site";
   return "/public/site";
 })();
@@ -63,8 +63,8 @@ function tf(key, fallback, vars) {
   }
   return text;
 }
-function catName(category) { return t(`cat.${category.id}.name`, category.name); }
-function catBlurb(category) { return publicProfile?.terms?.warranty && category.id !== "eva-mats" ? publicProfile.terms.warranty : t(`cat.${category.id}.blurb`, category.blurb); }
+function catName(category) { return (typeof block==="function" && block("category",category.id)?.title) || t(`cat.${category.id}.name`, category.name); }
+function catBlurb(category) { return (typeof block==="function" && block("category",category.id)?.text) || (publicProfile?.terms?.warranty && category.id !== "eva-mats" ? publicProfile.terms.warranty : t(`cat.${category.id}.blurb`, category.blurb)); }
 
 function siteDisplayValue(key, value) {
   if (value == null) return "";
@@ -128,13 +128,20 @@ const inCategory = (id) => PRODUCTS.filter((p) => p.category === id);
 
 const escapeHtml = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const unitLabel = (unit) => (unit === "Square Meter" ? "m²" : unit === "Piece" ? "pc" : unit);
+const localNumber = value => Number(value).toLocaleString(document.documentElement?.lang || "en");
+const unitLabel = (unit) => (unit === "Square Meter" ? "m²" : unit === "Piece" ? (typeof label==="function" ? label("piece") : "pc") : unit);
+const priced = p => p.priceMin > 0 && p.priceMax >= p.priceMin && /^[A-Z]{3}$/.test(p.currency) && !!p.unit;
 const currencyOf = (p) => /^[A-Z]{3}$/.test(p.currency || "") ? p.currency : "USD";
-const money = (n, currency = "USD") => `${currency === "USD" ? "$" : `${currency} `}${n.toFixed(2).replace(/\.00$/, "")}`;
+const money = (n, currency = "USD") => {
+  const amount = n.toLocaleString(document.documentElement?.lang || "en", {
+    minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 6
+  });
+  return (currency === "USD" ? "$" : currency+" ") + amount;
+};
 const priceText = (p) =>
-  p.priceMin === p.priceMax ? money(p.priceMin, currencyOf(p)) : `${money(p.priceMin, currencyOf(p))}–${money(p.priceMax, currencyOf(p))}`;
+  !priced(p) ? t("pd.quote","Request a quote") : p.priceMin === p.priceMax ? money(p.priceMin, currencyOf(p)) : `${money(p.priceMin, currencyOf(p))}–${money(p.priceMax, currencyOf(p))}`;
 const spec = (p, label) => p.specs.find(([k]) => k === label)?.[1];
-const leadTimeText = (p) => p.leadTimeDays > 0 ? String(p.leadTimeDays) : t("pd.confirmLead", "Please confirm");
+const leadTimeText = (p) => p.leadTimeDays > 0 ? localNumber(p.leadTimeDays) : t("pd.confirmLead", "Please confirm");
 const comparePrice = (a, b) => currencyOf(a).localeCompare(currencyOf(b)) || a.unit.localeCompare(b.unit) || a.priceMin - b.priceMin;
 
 function thicknessNumbers(raw) {
@@ -148,9 +155,14 @@ function matchesThick(raw, bucket) {
   const nums = thicknessNumbers(raw);
   if (!nums.length) return false;
   if (bucket === "10") return nums.some((n) => n <= 10);
-  if (bucket === "25") return nums.some((n) => n > 10 && n < 30);
-  if (bucket === "50") return nums.some((n) => n >= 30 && n <= 80);
+  if (bucket === "25") return nums.some((n) => n >= 15 && n <= 25);
+  if (bucket === "50") return nums.some((n) => n >= 30 && n <= 50);
   return true;
+}
+
+function normalizeSearch(value) {
+  return value.toLowerCase().replace(/\bmillimet(?:er|re)s?\b/g,"mm").replace(/\bturf\b/g,"grass")
+    .replace(/\brubbr\b/g,"rubber").replace(/\b(mat|tile)s\b/g,"$1").replace(/(\d)\s+(mm|cm|m²|kg)(?!\w)/g,"$1$2").trim();
 }
 
 function productThickRaw(p) {
@@ -171,6 +183,7 @@ function shortTitle(title) {
 }
 
 function fromPrice(items) {
+  items = items.filter(p=>priced({...p,priceMax:p.priceMax ?? p.priceMin}));
   if (!items.length) return "";
   const counts = {};
   items.forEach((p) => { const key = `${currencyOf(p)}:${p.unit}`; counts[key] = (counts[key] ?? 0) + 1; });
@@ -184,6 +197,7 @@ function fromPrice(items) {
 function cardHtml(p) {
   const cat = categoryOf(p.category);
   const bits = [catName(cat)];
+  if (typeof block==="function" && block("product",p.id)?.title) bits.unshift(block("product",p.id).title);
   const thick = rangeLabel(thicknessNumbers(productThickRaw(p)));
   if (thick) bits.push(thick);
   const color = (spec(p, "Color") || "").split(/[,/]/)[0].trim();
@@ -191,18 +205,19 @@ function cardHtml(p) {
   const quoteHref = `index.html?product=${encodeURIComponent(p.id)}#contact`;
   const sampleHref = `index.html?product=${encodeURIComponent(p.id)}&sample=1#contact`;
   return `
-    <article class="card">
-      <a class="card-open" href="product.html?id=${encodeURIComponent(p.id)}" target="_blank" rel="noopener noreferrer">
-        <div class="card-img"><img src="${escapeHtml(p.images[0])}" alt="" loading="lazy" referrerpolicy="no-referrer"></div>
+    <article class="card" data-id="${escapeHtml(p.id)}">
+      <a class="card-open" href="product.html?id=${encodeURIComponent(p.id)}">
+        <div class="card-img"><img width="480" height="360" src="${escapeHtml(p.images[0])}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></div>
         <div class="card-body">
           <span class="card-tag">${escapeHtml(bits.join(" · "))}</span>
           <h3>${escapeHtml(shortTitle(p.title))}</h3>
           <div class="card-meta">
-            ${SITE.showPrices ? `<span class="price">${escapeHtml(priceText(p))} <small>/ ${escapeHtml(unitLabel(p.unit))}</small></span>` : ""}
-            <span>${escapeHtml(tf("card.moq", "MOQ {n} {unit}", { n: p.moq, unit: unitLabel(p.unit) }))}</span>
+            ${SITE.showPrices && priced(p) ? `<span class="price">${escapeHtml(priceText(p))} <small>/ ${escapeHtml(unitLabel(p.unit))}</small></span>` : ""}
+            <span>${escapeHtml(tf("card.moq", "MOQ {n} {unit}", { n: localNumber(p.moq), unit: unitLabel(p.unit) }))}</span>
           </div>
         </div>
       </a>
+      ${typeof cardTools==="function"?cardTools(p):""}<label class="pick"><input type="checkbox" data-pick> ${typeof label === "function" ? label("compare") : "Compare"}</label>
       <div class="card-actions">
         <a class="quote" href="${quoteHref}">${escapeHtml(t("card.quote", "Quote"))}</a>
         <a href="${sampleHref}">${escapeHtml(t("card.sample", "Sample"))}</a>
@@ -224,13 +239,46 @@ function loadDetail(id) {
   }).catch(() => "");
 }
 
-async function loadCatalog() {
-  const response = await fetch(SITE.catalogEndpoint, { credentials: "omit", signal: AbortSignal.timeout(20_000) });
+function pageOffset(query) {
+  const offset = Number(query.get("offset"));
+  return Number.isSafeInteger(offset) && offset>=0 && offset<=2147483647 ? offset : 0;
+}
+
+function restoreCount() {
+  return Math.max(24, Math.min(5000, Number(history.state?.shown) || 24));
+}
+
+async function fetchView(view, params) {
+  const query = new URLSearchParams({...params, view});
+  const response = await fetch(SITE.catalogEndpoint + "?" + query, {credentials:"omit", signal:AbortSignal.timeout(20000)});
   if (!response.ok) throw new Error(String(response.status));
-  const items = await response.json();
-  if (!Array.isArray(items)) throw new Error("catalog");
-  PRODUCTS = items;
-  byId = new Map(PRODUCTS.map((p) => [String(p.id), p]));
+  const data = await response.json();
+  if (Array.isArray(data)) return data.map(localProduct);
+  if (data.items) data.items = data.items.map(localProduct);
+  if (data.extra) data.extra = data.extra.map(localProduct);
+  return data;
+}
+
+async function loadCatalog() {
+  const page = document.body.dataset.page;
+  const query = new URLSearchParams(location.search);
+  const params = {};
+  if (page === "catalog") {
+    for (const key of ["cat","q","sort","thick","material","color","use","size","min","basis","moq","price"])
+      if (query.get(key)) params[key] = query.get(key);
+    params.limit = restoreCount();
+    params.offset = pageOffset(query);
+  }
+  params.id = query.get(page === "home" ? "product" : "id") || "";
+  params.ids = [...selection,...recentIds,...favorites,...basket.map(x=>x.id)].join(",");
+  const data = await fetchView(page === "catalog" ? "list" : page, params);
+  if (Array.isArray(data)) PRODUCTS = data;
+  else {
+    summary = data;
+    currentDetail = data.description;
+    PRODUCTS = data.items;
+  }
+  byId = new Map([...(summary?.extra || []),...PRODUCTS].map(p => [String(p.id),p]));
 }
 
 function sanitizeDetail(html) {
@@ -258,13 +306,14 @@ function sanitizeDetail(html) {
     for (const attr of [...node.attributes]) {
       const name = attr.name.toLowerCase();
       const value = attr.value.trim();
+      if (name === "style" && node.tagName === "DIV" && /border-bottom/i.test(value) && node.querySelector(":scope > span")) node.classList.add("pd-ali-title");
       if (name.startsWith("on") || name === "id" || name.startsWith("data-")) node.removeAttribute(attr.name);
       else if (name === "href" || name === "src") {
         if (/^(javascript|data):/i.test(value)) node.removeAttribute(attr.name);
         else if (value.startsWith("//")) node.setAttribute(name, `https:${value}`);
         else if (!/^https?:\/\//i.test(value)) node.removeAttribute(attr.name);
       } else if (name === "style") {
-        if (/expression|javascript|@import/i.test(value)) node.removeAttribute(attr.name);
+        node.removeAttribute(attr.name);
       } else if (!["colspan", "rowspan", "alt", "title", "width", "height", "align", "valign", "border", "cellpadding", "cellspacing"].includes(name)) {
         node.removeAttribute(attr.name);
       }
@@ -273,7 +322,10 @@ function sanitizeDetail(html) {
       node.setAttribute("rel", "noopener noreferrer");
       node.setAttribute("target", "_blank");
     }
-    if (node.tagName === "IMG") node.setAttribute("referrerpolicy", "no-referrer");
+    if (node.tagName === "IMG") {
+      node.setAttribute("referrerpolicy", "no-referrer");
+      node.setAttribute("loading", "lazy");
+    }
   };
   walk(box.content);
   return box.innerHTML;
@@ -314,6 +366,16 @@ function tidyDetail(html) {
     const text = (p.textContent || "").replace(/\u00a0/g, " ").trim();
     if (!text && !p.querySelector("img")) p.remove();
   });
+  const images = new Set();
+  box.content.querySelectorAll("img").forEach(img=>{
+    const src = img.getAttribute("src");
+    if (!src || images.has(src)) img.remove();
+    else {
+      images.add(src);
+      img.loading = "lazy";
+      img.decoding = "async";
+    }
+  });
   // Alibaba puts &nbsp; or an empty cell beside photos, which becomes a blank column.
   box.content.querySelectorAll("p, div, td").forEach((el) => {
     if (![...el.childNodes].some((node) => node.nodeType === 1 && node.tagName === "IMG")) return;
@@ -330,10 +392,7 @@ function tidyDetail(html) {
     imgs.forEach((img) => wrap.append(img));
     table.replaceWith(wrap);
   });
-  box.content.querySelectorAll("div").forEach((div) => {
-    const style = div.getAttribute("style") || "";
-    if (/border-bottom/i.test(style) && div.querySelector(":scope > span")) div.classList.add("pd-ali-title");
-  });
+
   return box.innerHTML;
 }
 
@@ -411,10 +470,16 @@ async function renderProduct() {
     crumbs.innerHTML = `<a href="index.html">${escapeHtml(t("catalog.home", "Home"))}</a><span aria-hidden="true">/</span><a href="products.html">${escapeHtml(t("nav.products", "Products"))}</a><span aria-hidden="true">/</span><a href="products.html?cat=${encodeURIComponent(p.category)}">${escapeHtml(catName(cat))}</a>`;
   }
   document.title = `${p.title} — Soford`;
-  const detailText = tidyDetail(sanitizeDetail(await loadDetail(id))).trim();
-  const excerpt = detailText.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  const detailText = tidyDetail(sanitizeDetail(currentDetail ?? await loadDetail(id))).trim();
+  const excerpt = p.translatedDescription || detailText.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
   document.querySelector('meta[name="description"]')?.setAttribute("content", excerpt.slice(0, 160) || p.title);
-  const rows = p.specs.filter(([k]) => k !== "Delivery Time").map(([k, v]) => `<tr><th>${escapeHtml(k)}</th><td>${escapeHtml(v)}</td></tr>`).join("");
+  const dimensions = new Set(["Thickness","Size","Width","Length","Pile height","Gauge","Density"]);
+  const rows = [true,false].map(measurements=>{
+    const group = p.specs.filter(([k]) => k !== "Delivery Time" && dimensions.has(k)===measurements);
+    if (!group.length) return "";
+    return '<tbody><tr><th colspan="2">'+(measurements?label("size"):label("specs"))+'</th></tr>'+
+      group.map(([k,v])=>'<tr><th>'+escapeHtml(specName(k))+'</th><td>'+escapeHtml(v)+'</td></tr>').join("")+'</tbody>';
+  }).join("");
   const highlights = highlightCells(p);
   const related = inCategory(p.category).filter((item) => item.id !== p.id).slice(0, 3);
   const quoteMsg = tf("form.quoteMsg", "Hello, I am interested in \"{title}\". Please quote for ___ {unit}, delivered to ___.", { title: p.title, unit: unitLabel(p.unit) });
@@ -424,14 +489,14 @@ async function renderProduct() {
       <div class="pd-gallery">
         <div class="pd-main">
           <button class="pd-zoom" type="button" aria-label="${escapeHtml(t("pd.zoom", "Enlarge photo"))}">
-            <img src="${escapeHtml(p.images[0])}" alt="${escapeHtml(p.title)}" referrerpolicy="no-referrer">
+            <img fetchpriority="high" src="${escapeHtml(p.images[0])}" alt="${escapeHtml(p.title)}" referrerpolicy="no-referrer">
           </button>
         </div>
         <div class="pd-thumbs">
           ${p.images
             .map(
               (src, i) =>
-                `<button type="button" data-src="${escapeHtml(src)}"${i === 0 ? ' aria-current="true"' : ""}><img src="${escapeHtml(src)}" alt="" referrerpolicy="no-referrer"></button>`,
+                `<button type="button" data-src="${escapeHtml(src)}"${i === 0 ? ' aria-current="true"' : ""}><img src="${escapeHtml(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></button>`,
             )
             .join("")}
         </div>
@@ -441,13 +506,14 @@ async function renderProduct() {
         <h1>${escapeHtml(p.title)}</h1>
         ${highlights ? `<div class="pd-highlight">${highlights}</div>` : ""}
         <div class="pd-buy">
-          ${SITE.showPrices ? `<div><small data-price-label>${escapeHtml(publicProfile?.terms?.tradeTerms ? t("pd.price", "Price") : t("pd.fob", "FOB price"))}</small><b>${escapeHtml(priceText(p))}</b><small>${escapeHtml(tf("pd.per", "per {unit}", { unit: unitLabel(p.unit) }))}</small></div>` : ""}
-          <div><small>${escapeHtml(t("pd.min", "Minimum order"))}</small><b>${p.moq}</b><small>${escapeHtml(unitLabel(p.unit))}</small></div>
+          ${SITE.showPrices && priced(p) ? `<div><small data-price-label>${escapeHtml(publicProfile?.terms?.tradeTerms ? label("price") : t("pd.fob", "FOB price"))}</small><b>${escapeHtml(priceText(p))}</b><small>${escapeHtml(tf("pd.per", "per {unit}", { unit: unitLabel(p.unit) }))}</small></div>` : ""}
+          <div><small>${escapeHtml(t("pd.min", "Minimum order"))}</small><b>${localNumber(p.moq)}</b><small>${escapeHtml(unitLabel(p.unit))}</small></div>
           <div><small>${escapeHtml(t("pd.lead", "Lead time"))}</small><b>${escapeHtml(leadTimeText(p))}</b>${p.leadTimeDays > 0 ? `<small>${escapeHtml(t("pd.days", "days"))}</small>` : ""}</div>
         </div>
-        ${rows ? `<table class="specs"><tbody>${rows}</tbody></table>` : ""}
+        ${rows ? `<table class="specs">${rows}</table>` : ""}
         ${p.keywords.length ? `<div class="chips">${p.keywords.map((k) => `<span class="chip">${escapeHtml(k)}</span>`).join("")}</div>` : ""}
-        <div class="pd-actions">
+        <div class="pd-actions" data-id="${escapeHtml(p.id)}">
+          <button class="btn btn-line" data-add>＋ ${label("basket")}</button>
           <a class="btn btn-primary" href="#inquiry">${escapeHtml(t("pd.quote", "Request a quote"))}</a>
           <button class="btn btn-line" type="button" data-pd-sample>${escapeHtml(t("pd.sample", "Ask for a sample"))}</button>
         </div>
@@ -455,30 +521,33 @@ async function renderProduct() {
     </div>
     <section class="pd-detail">
       <h2>${escapeHtml(t("pd.detail", "Product details"))}</h2>
+      ${p.translatedDescription ? `<p>${escapeHtml(p.translatedDescription)}</p>` : ""}
       ${detailText ? `<div class="pd-html">${detailText}</div>` : `<p class="pd-empty">${escapeHtml(t("pd.noDetail", "The full description is not available here. Send an inquiry and we will share the data sheet."))}</p>`}
     </section>
     ${related.length ? `<section class="pd-related"><h2>${escapeHtml(t("pd.related", "More in this line"))}</h2><div class="grid">${related.map(cardHtml).join("")}</div></section>` : ""}
     <section class="pd-inquiry-block" id="inquiry">${inquiryPanel(p)}</section>`;
-  const main = root.querySelector(".pd-main img");
-  const mainWrap = root.querySelector(".pd-main");
-  root.querySelector(".pd-zoom").addEventListener("click", () => mainWrap.classList.toggle("is-zoom"));
-  root.querySelectorAll(".pd-thumbs button").forEach((btn) =>
-    btn.addEventListener("click", () => {
-      main.src = btn.dataset.src;
-      mainWrap.classList.remove("is-zoom");
-      root.querySelectorAll(".pd-thumbs button").forEach((b) => {
-        if (b === btn) b.setAttribute("aria-current", "true");
-        else b.removeAttribute("aria-current");
-      });
-    }),
-  );
+  gallery(root,p);
+  productExtras(root,p);
+  const relatedSection = root.querySelector(".pd-related");
+  if (relatedSection) root.append(relatedSection);
   const form = root.querySelector("[data-pd-form]");
   root.querySelector("[data-pd-sample]").addEventListener("click", () => {
     form.classList.remove("is-sent");
-    form.elements.message.value = sampleMsg;
+    const message = form.elements.message;
+    if (!message.value.trim() || message.value === quoteMsg) message.value = sampleMsg;
+    form.dataset.intent = "sample";
     root.querySelector(".pd-form-head h3").textContent = t("pd.sample", "Ask for a sample");
+    form.elements.message.dispatchEvent(new Event("input",{bubbles:true}));
     form.elements.name.focus();
   });
+  document.querySelectorAll('a[href="#inquiry"]').forEach(link => link.addEventListener("click", () => {
+    form.classList.remove("is-sent");
+    if (!form.elements.message.value.trim()) form.elements.message.value = quoteMsg;
+    if (form.elements.message.value === sampleMsg) form.elements.message.value = quoteMsg;
+    form.dataset.intent = "quote";
+    form.elements.message.dispatchEvent(new Event("input",{bubbles:true}));
+    root.querySelector(".pd-form-head h3").textContent = t("pd.quote", "Request a quote");
+  }));
   form.elements.message.value = quoteMsg;
   bindInquiryForm(form, p);
 }
@@ -658,13 +727,27 @@ function applyTerms(terms) {
 function applyProfile(profile) {
   if (!profile || typeof profile !== "object") return;
   publicProfile = profile;
+  const hero = document.querySelector(".hero-main");
+  if (hero && safeHttpUrl(profile.heroImage)) hero.src = safeHttpUrl(profile.heroImage);
+  const dock = document.querySelector("body[data-page=product] .dock");
+  if (dock && document.querySelector(".pd")) {
+    dock.querySelector(".chat-link")?.remove();
+    const number = profile.contacts?.map(c => normalizePublicContact(c).whatsapp.replace(/\D/g,"")).find(n => /^\d{7,15}$/.test(n));
+    if (number) {
+      const p = byId.get(new URLSearchParams(location.search).get("id"));
+      const link = document.createElement("a");
+      link.className="chat-link";link.textContent="WhatsApp";link.target="_blank";link.rel="noopener";
+      const refresh=()=>{link.href=whatsapp(number,[{id:p.id,unit:p.unit,quantity:document.querySelector(".basket-row input")?.value||p.moq,option:document.querySelector(".variant")?.value||""}]);};
+      refresh();link.onclick=refresh;dock.prepend(link);
+    }
+  }
   if (typeof profile.company === "string") SITE.company = profile.company;
   if (typeof profile.address === "string") SITE.address = profile.address;
   if (typeof profile.alibabaStore === "string") SITE.alibabaStore = profile.alibabaStore;
   renderContacts(Array.isArray(profile.contacts) ? profile.contacts : fallbackContacts);
   applySiteFields();
   applyTerms(profile.terms);
-  if (profile.terms?.tradeTerms) document.querySelectorAll('[data-price-label]').forEach((el) => { el.textContent = t("pd.price", "Price"); });
+  if (profile.terms?.tradeTerms) document.querySelectorAll('[data-price-label]').forEach((el) => { el.textContent = label("price"); });
   document.querySelectorAll('[data-i18n="footer.about"], [data-i18n="footer.rights"]').forEach((el) => {
     const template = el.dataset.companyTemplate || el.textContent;
     el.dataset.companyTemplate = template;
@@ -691,7 +774,7 @@ document.querySelectorAll("[data-year]").forEach((el) => (el.textContent = new D
 document.querySelectorAll("[data-footer-cats]").forEach((ul) => {
   ul.innerHTML = CATEGORIES.map((c) => `<li><a href="products.html?cat=${c.id}">${escapeHtml(catName(c))}</a></li>`).join("");
 });
-if (typeof fetch === "function" && document.body?.dataset?.page) void loadPublicSite();
+const profileReady = typeof fetch === "function" && document.body?.dataset?.page ? loadPublicSite() : null;
 if (!SITE.claimsVerified) {
   document.querySelectorAll("[data-claim='reply-sla']").forEach((el) => {
     el.textContent = t("contact.slaSoft", "Get a quote — we reply as soon as we can.");
@@ -702,8 +785,8 @@ if (!SITE.claimsVerified) {
 
 function renderHome() {
   const stats = {
-    products: catalogError ? "—" : `${Math.floor(PRODUCTS.length / 50) * 50}+`,
-    lines: CATEGORIES.length,
+    products: catalogError ? "—" : `${summary?.size ?? PRODUCTS.length}`,
+    lines: summary?.groups.length ?? CATEGORIES.length,
   };
   document.querySelectorAll("[data-stat]").forEach((el) => (el.textContent = stats[el.dataset.stat]));
 
@@ -712,8 +795,19 @@ function renderHome() {
   const heroImgs = document.querySelectorAll(".hero-visual img");
   heroPicks.forEach((id, i) => {
     const items = inCategory(id);
-    const pick = items[i === 0 ? 1 : 0] ?? items[0];
-    if (heroImgs[i] && pick) heroImgs[i].src = pick.images[0];
+    const pick = items[i === 0 ? 1 : 0] ?? items[0] ?? (i === 0 ? PRODUCTS[0] : null);
+    if (!pick && i) heroImgs[i].hidden = true;
+    if (heroImgs[i] && pick) {
+      const img = heroImgs[i];
+      img.src = pick.images[0];
+      img.alt = catName(categoryOf(id));
+      if (i) {
+        img.tabIndex = 0;
+        img.setAttribute("role","link");
+        img.onclick = () => location.assign("products.html?cat="+id);
+        img.onkeydown = e => {if (e.key === "Enter") img.click();};
+      }
+    }
   });
 
   const scenePick = {
@@ -735,15 +829,15 @@ function renderHome() {
   document.querySelector("[data-cats]").innerHTML = CATEGORIES.map((c) => {
     const items = inCategory(c.id);
     if (!items.length) return "";
-    const range = rangeLabel(items.flatMap((item) => thicknessNumbers(productThickRaw(item))));
-    const priceBit = SITE.showPrices
-      ? tf("catalog.from", "From {price}", { price: fromPrice(items) })
+    const range = rangeLabel(groupInfo(c.id)?.range ?? items.flatMap(item => thicknessNumbers(productThickRaw(item))));
+    const priceBit = SITE.showPrices && groupPrice(c.id,items)
+      ? tf("catalog.from", "From {price}", { price: groupPrice(c.id, items) })
       : t("catalog.view", "View range");
     return `
-      <a class="cat" href="products.html?cat=${c.id}">
-        <img src="${escapeHtml(items[0].images[0])}" alt="" loading="lazy" referrerpolicy="no-referrer">
+      <a class="cat" data-category="${c.id}" href="products.html?cat=${c.id}">
+        <img src="${escapeHtml(items[0].images[0])}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
         <div class="cat-body">
-          <span class="count">${escapeHtml(tf("catalog.models", "{n} models", { n: items.length }))}</span>
+          <span class="count">${escapeHtml(tf("catalog.models", "{n} models", { n: groupInfo(c.id)?.count ?? items.length }))}</span>
           <h3>${escapeHtml(catName(c))}</h3>
           ${range ? `<span class="range">${escapeHtml(range)}</span>` : ""}
         </div>
@@ -762,29 +856,43 @@ function renderHome() {
   const params = new URLSearchParams(location.search);
   const product = byId.get(params.get("product"));
   const productSelect = form.elements.product;
+  if (product && params.get("sample")) {
+    form.dataset.intent = "sample";
+    form.dataset.draft = "home-sample-"+product.id;
+  }
   productSelect.innerHTML = product
     ? `<option selected>${escapeHtml(product.title)}</option>`
     : `<option value="">${escapeHtml(t("form.general", "General inquiry"))}</option>` +
       CATEGORIES.map((c) => `<option>${escapeHtml(catName(c))}</option>`).join("");
   if (product) {
     productSelect.disabled = true;
-    form.elements.message.value = params.get("sample")
+    if (!form.elements.message.value.trim()) form.elements.message.value = params.get("sample")
       ? tf("form.sampleMsg", "Hello, I would like to request a sample of \"{title}\". Please let me know the cost and shipping time.", { title: product.title })
       : tf("form.quoteMsg", "Hello, I am interested in \"{title}\". Please quote for ___ {unit}, delivered to ___.", { title: product.title, unit: unitLabel(product.unit) });
   }
 
   bindInquiryForm(form, product);
+  form.querySelector('[type="submit"]').disabled = false;
 }
 
 function bindInquiryForm(form, product) {
   const button = form.querySelector('[type="submit"]');
   const note = form.querySelector(".form-note");
   const label = button.textContent;
+  const fields = typeof inquiryFields==="function" ? inquiryFields(form,product) : null;
+  const clearDraft = typeof bindDraft === "function" ? bindDraft(form,product) : () => {};
+  const dismiss = form.closest?.("dialog")?.querySelector(".dismiss");
   let sending = false;
+
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (sending || !form.reportValidity()) return;
     sending = true;
+    if (fields) {
+      form.inert = true;
+      form.closest("dialog")?.querySelectorAll(":scope > .btn").forEach(b=>b.disabled=true);
+    }
+    if (dismiss) dismiss.disabled = true;
     button.disabled = true;
     button.textContent = t("form.sending", "Sending…");
     form.setAttribute("aria-busy", "true");
@@ -796,10 +904,13 @@ function bindInquiryForm(form, product) {
     const buyerType = selectedBuyer && typeof selectedBuyer.closest === "function"
       ? (selectedBuyer.closest("label")?.textContent || "").replace(/\s+/g, " ").trim()
       : "";
+    if (form.dataset?.products) body.message = form.dataset.products + "\n" + body.message;
+    if (form.dataset?.intent === "sample") body.message = "[Sample] " + body.message;
     if (buyerType) body.message = `[${buyerType}] ${body.message}`;
     body.productId = product && body.product === product.title ? product.id : "";
     body.pageUrl = location.href;
     try {
+      if (fields) await fields.prepare(body);
       const response = await fetch(SITE.inquiryEndpoint, {
         method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body), signal: AbortSignal.timeout(20_000),
@@ -814,13 +925,16 @@ function bindInquiryForm(form, product) {
       if (result.received !== true) throw new Error(t("form.unconfirmed", "Unable to confirm delivery. Please contact us by email."));
       const sent = t("form.sent", "Thank you! Your inquiry has been received. Our team will contact you by email.");
       const emailLine = tf("form.sentEmail", "We will reply to {email}.", { email: body.email });
+      fields?.clear();
+      clearDraft();
       form.reset();
       form.classList?.add("is-sent");
       const confirm = form.querySelector("[data-confirm]");
       if (confirm && confirm !== button) {
         const copy = confirm.querySelector("[data-confirm-copy]");
         const emailEl = confirm.querySelector("[data-confirm-email]");
-        if (copy) copy.textContent = sent;
+        if (copy) copy.textContent = sent + (result.number ? " · "+result.number : "");
+        confirm.scrollIntoView?.({block:"center"});
         if (emailEl) emailEl.textContent = emailLine;
         confirm.hidden = false;
       }
@@ -830,6 +944,11 @@ function bindInquiryForm(form, product) {
         ? t("form.timeout", "Delivery could not be confirmed. Please contact us by email before sending again.")
         : error instanceof TypeError ? t("form.network", "Unable to connect. Please check your connection or contact us by email.") : error.message;
     } finally {
+      if (fields) {
+        form.inert = false;
+        form.closest("dialog")?.querySelectorAll(":scope > .btn").forEach(b=>b.disabled=false);
+      }
+      if (dismiss) dismiss.disabled = false;
       sending = false;
       button.disabled = false;
       button.textContent = label;
@@ -850,7 +969,7 @@ function renderCatalog() {
     q: params.get("q") ?? "",
     sort: sorts.includes(params.get("sort")) ? params.get("sort") : "featured",
     thick: thicks.includes(params.get("thick")) ? params.get("thick") : "all",
-    shown: PAGE,
+    shown: restoreCount(),
   };
 
   const list = document.querySelector("[data-cat-filter]");
@@ -882,108 +1001,212 @@ function renderCatalog() {
 
   list.innerHTML = [{ id: "all", name: "All products" }, ...CATEGORIES]
     .map((c) => {
-      const n = c.id === "all" ? PRODUCTS.length : inCategory(c.id).length;
+      const n = c.id === "all" ? (summary?.size ?? PRODUCTS.length) : (groupInfo(c.id)?.count ?? inCategory(c.id).length);
       return `<button type="button" data-cat="${c.id}">${escapeHtml(c.id === "all" ? t("catalog.all", c.name) : catName(c))}<span>${n}</span></button>`;
     })
     .join("");
 
   function results() {
-    const terms = state.q.toLowerCase().split(/\s+/).filter(Boolean);
+    const terms = normalizeSearch(state.q).split(/\s+/).filter(Boolean);
     let items = PRODUCTS.filter((p) => (state.cat === "all" || p.category === state.cat) && matchesThick(productThickRaw(p), state.thick));
+    items = items.filter(p => (!state.basis || state.basis===p.currency+"/"+p.unit) && (!state.min || p.priceMin>=Number(state.min)) && (!state.moq || p.moq <= Number(state.moq)) && (!state.price || p.priceMin <= Number(state.price)) &&
+      [["material","Material"],["color","Color"],["use","Application"],["size","Size"]].every(([key,name]) =>
+        !state[key] || normalizeSearch(spec(p,name) || "").includes(normalizeSearch(state[key]))));
     if (terms.length) {
       items = items.filter((p) => {
-        const hay = `${p.title} ${p.keywords.join(" ")} ${p.specs.map((s) => s[1]).join(" ")}`.toLowerCase();
+        const hay = normalizeSearch(`${p.title} ${p.keywords.join(" ")} ${p.specs.map((s) => s[1]).join(" ")}`);
         return terms.every((t) => hay.includes(t));
       });
     }
     if (state.sort === "price-asc") items = [...items].sort(comparePrice);
     if (state.sort === "price-desc") items = [...items].sort((a, b) => currencyOf(a).localeCompare(currencyOf(b)) || a.unit.localeCompare(b.unit) || b.priceMin - a.priceMin);
-    if (state.sort === "moq") items = [...items].sort((a, b) => a.moq - b.moq);
+    if (state.sort === "moq") items = [...items].sort((a, b) => a.unit.localeCompare(b.unit) || a.moq - b.moq);
     return items;
   }
 
-  function render() {
-    const items = results();
-    const cat = categoryOf(state.cat);
-    heading.textContent = cat ? catName(cat) : t("catalog.all", "All products");
-    sub.textContent = cat
-      ? catBlurb(cat)
-      : t("catalog.subAll", "Rubber flooring, sports surfaces, artificial turf and EVA mats — factory direct from Shandong, China.");
-    list.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.cat === state.cat));
-    thickList.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.thick === state.thick));
-    const active = [];
-    if (state.cat !== "all") active.push(["cat", catName(categoryOf(state.cat))]);
-    if (state.thick !== "all") active.push(["thick", thickOptions.find(([id]) => id === state.thick)[1]]);
-    if (state.q) active.push(["q", state.q]);
-    chips.innerHTML = active.map(([key, label]) =>
-      `<button type="button" class="chip chip-x" data-clear="${key}" aria-label="${escapeHtml(t("catalog.remove", "Remove filter"))}: ${escapeHtml(label)}">${escapeHtml(label)} <span aria-hidden="true">×</span></button>`).join("");
-    count.textContent = tf(items.length === 1 ? "catalog.count1" : "catalog.count", items.length === 1 ? "{n} product" : "{n} products", { n: items.length });
-    grid.innerHTML = items.length
-      ? items.slice(0, state.shown).map(cardHtml).join("")
-      : `<div class="empty">${tf("catalog.empty", "No products match “{q}”. Try a different keyword or <a href=\"index.html#contact\">ask us directly</a>.", { q: escapeHtml(state.q) })}</div>`;
-    more.hidden = items.length <= state.shown;
-
-    const url = new URL(location.href);
-    for (const key of ["cat", "q", "sort", "thick"]) url.searchParams.delete(key);
-    if (state.cat !== "all") url.searchParams.set("cat", state.cat);
-    if (state.q) url.searchParams.set("q", state.q);
-    if (state.sort !== "featured") url.searchParams.set("sort", state.sort);
-    if (state.thick !== "all") url.searchParams.set("thick", state.thick);
-    history.replaceState(null, "", url);
-  }
-
-  list.addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-cat]");
-    if (!btn) return;
-    Object.assign(state, { cat: btn.dataset.cat, shown: PAGE });
+  const categories = list.cloneNode(true);
+  categories.removeAttribute("data-cat-filter");
+  categories.className = "filter-list category-strip";
+  categories.querySelectorAll("span").forEach(n=>n.remove());
+  categories.onclick = e => {
+    const key = e.target.closest("[data-cat]")?.dataset.cat;
+    if (key) list.querySelector('[data-cat="'+key+'"]').click();
+  };
+  grid.parentElement.prepend(categories);
+  const facets = ["material","color","use","size","min","basis","moq","price"];
+  const panel = filterControls(() => {
+    Object.assign(state, {cat:"all", thick:"all", q:"", sort:"featured"});
+    search.value = "";
+    sort.value = state.sort;
+    panel.querySelectorAll("[data-facet]").forEach(input => { state[input.dataset.facet] = input.value = ""; });
     render();
   });
-  thickList.addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-thick]");
-    if (!btn) return;
-    Object.assign(state, { thick: btn.dataset.thick, shown: PAGE });
-    render();
-  });
-  chips.addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-clear]");
-    if (!btn) return;
-    if (btn.dataset.clear === "cat") state.cat = "all";
-    if (btn.dataset.clear === "thick") state.thick = "all";
-    if (btn.dataset.clear === "q") {
-      state.q = "";
-      search.value = "";
-    }
-    state.shown = PAGE;
-    render();
-  });
+  suggest(search);
+  const layout = document.createElement("button");
+  layout.className = "chip";
+  sort.before(layout);
+  const mode = list => {
+    grid.classList.toggle("rows",list);
+    layout.textContent = label(list?"grid":"list");
+    save("list",list);
+  };
+  mode(saved("list",false));
+  layout.onclick = () => mode(!grid.classList.contains("rows"));
+  const moreBtn = more.querySelector("button");
+  const progress = document.createElement("p");
+  more.before(progress);
+  progress.className = "progress";
   let timer;
-  search.addEventListener("input", () => {
+  function delayedRender() {
     clearTimeout(timer);
-    timer = setTimeout(() => {
-      Object.assign(state, { q: search.value.trim(), shown: PAGE });
-      render();
-    }, 150);
+    request++; timer = setTimeout(render, 220);
+  }
+  panel.querySelectorAll("[data-facet]").forEach(input => {
+    const key = input.dataset.facet;
+    input.value = params.get(key) || "";
+    state[key] = input.value;
+    input.oninput = () => { state[key] = input.value.trim(); delayedRender(); };
   });
-  sort.addEventListener("change", () => {
-    Object.assign(state, { sort: sort.value, shown: PAGE });
+  let request = 0;
+  async function render(append = false, initial = false, start = 0) {
+    clearTimeout(timer);
+    const version = ++request;
+    const offset = append ? state.shown : initial ? pageOffset(params) : start;
+    const limit = initial ? state.shown : PAGE;
+    const cat = categoryOf(state.cat);
+    heading.textContent = cat ? catName(cat) : t("catalog.all","All products");
+    sub.textContent = cat ? catBlurb(cat) : t("catalog.subAll","");
+    for (const group of [list,categories])
+      group.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.cat === state.cat));
+    if (categories.clientWidth) {
+      const activeButton = categories.querySelector('[aria-pressed="true"]');
+      categories.scrollLeft += activeButton.getBoundingClientRect().left - categories.getBoundingClientRect().left;
+    }
+    thickList.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.thick === state.thick));
+    const url = new URL(location.href);
+    if (!append && offset) url.searchParams.set("offset",offset);
+    else if (!append) url.searchParams.delete("offset");
+    if ((state.min || state.price || state.moq) && !state.basis) {
+      const select = panel.querySelector("[data-facet=basis]");
+      state.basis = select.value = select.options[1]?.value || "";
+    }
+    const active = [];
+    for (const key of ["cat","q","thick","sort",...facets]) {
+      const value = state[key];
+      url.searchParams.delete(key);
+      if (!value || (["cat","thick"].includes(key) && value === "all") || (key === "sort" && value === "featured")) continue;
+      url.searchParams.set(key,value);
+      if (key === "sort") continue;
+      let title = key === "cat" ? catName(cat) : key === "thick" ? thickOptions.find(x => x[0] === value)[1] : value;
+      if (facets.includes(key)) title = panel.querySelector('[data-facet="'+key+'"]').parentElement.firstChild.textContent + " · " + value;
+      active.push(`<button class="chip chip-x" data-clear="${key}">${escapeHtml(title)} ×</button>`);
+    }
+    chips.innerHTML = active.join("");
+    const trigger = document.querySelector(".filter-open");
+    trigger.textContent = label("filter") + (active.length ? " ("+active.length+")" : "");
+    moreBtn.disabled = true;
+    grid.setAttribute("aria-busy","true");
+    const done = panel.querySelector(".filter-done");
+    done.disabled = true;
+    done.textContent = "…";
+    try {
+      let rows, total;
+      if (summary) {
+        const result = initial && (!state.basis || params.get("basis")===state.basis) ? summary : await fetchView("list", {...state,offset,limit});
+        if (version !== request) return;
+        rows = result.items;
+        total = result.total;
+        if (result.counts) list.querySelectorAll("[data-cat]").forEach(button=>{
+          const key = button.dataset.cat;
+          button.querySelector("span").textContent = key==="all" ? Object.values(result.counts).reduce((a,b)=>a+b,0) : result.counts[key]||0;
+        });
+        rows.forEach(p => byId.set(p.id,p));
+      } else {
+        const items = results();
+        rows = items.slice(offset,offset+limit);
+        total = items.length;
+      }
+      if (!rows.length && offset && !append) return render();
+      state.shown = offset + rows.length;
+      if (!append) grid.replaceChildren();
+      grid.insertAdjacentHTML("beforeend",rows.map(cardHtml).join(""));
+      if (!total) {
+        grid.innerHTML = `<div class="empty">${tf("catalog.empty","No matches",{q:escapeHtml(state.q || heading.textContent)})}<p><button class="btn btn-line">${label("clear")}</button></p></div>`;
+        grid.querySelector("button").onclick = () => panel.querySelector(".btn-line").click();
+      }
+      count.textContent = tf(total === 1 ? "catalog.count1" : "catalog.count","{n} products",{n:total.toLocaleString(document.documentElement.lang)});
+      done.textContent = count.textContent;
+      progress.textContent = total ? state.shown+" / "+total : "";
+      more.hidden = total <= state.shown;
+      const first = Number(url.searchParams.get("offset"))||0;
+      if (first || total > state.shown) {
+        const page = target => {
+          render(false,false,target);
+          grid.scrollIntoView({block:"start"});
+        };
+        const button = (symbol,target) => {
+          const btn = document.createElement("button");
+          btn.className = "chip pager"+(target>first?" forward":"");
+          btn.textContent = symbol;
+          btn.onclick = ()=>page(target);
+          return btn;
+        };
+        if (first) progress.prepend(button("‹ "+Math.ceil(first/PAGE),Math.max(0,first-PAGE)));
+        if (total > state.shown) progress.append(button(Math.floor(state.shown/PAGE)+1+" ›",state.shown));
+      }
+      history.replaceState({shown:state.shown-first, y:initial ? history.state?.y : 0}, "", url);
+      if (initial && history.state.y) window.scrollTo({top:history.state.y,behavior:"instant"});
+      updateComparison();
+    } catch {
+      if (version !== request) return;
+      done.textContent = label("close");
+      progress.innerHTML = '<button class="btn btn-line">'+label("retry")+'</button>';
+      progress.firstChild.onclick = () => render(append,false,start);
+      count.textContent = t("catalog.unavailable","Unavailable");
+      if (!append) grid.replaceChildren();
+      more.hidden = true;
+    } finally {
+      if (version === request) {
+        grid.removeAttribute("aria-busy");
+        done.disabled = false;
+        moreBtn.disabled = false;
+      }
+    }
+  }
+  list.onclick = e => {
+    const btn = e.target.closest("[data-cat]");
+    if (btn) { state.cat = btn.dataset.cat; render(); }
+  };
+  thickList.onclick = e => {
+    const btn = e.target.closest("[data-thick]");
+    if (btn) { state.thick = btn.dataset.thick; render(); }
+  };
+  chips.onclick = e => {
+    const key = e.target.closest("[data-clear]")?.dataset.clear;
+    if (!key) return;
+    state[key] = ["cat","thick"].includes(key) ? "all" : "";
+    if (key === "q") search.value = "";
+    if (key === "basis") for (const k of ["price","min","moq"]) state[k] = panel.querySelector('[data-facet="'+k+'"]').value = "";
+    if (facets.includes(key)) panel.querySelector('[data-facet="'+key+'"]').value = "";
     render();
-  });
-  more.querySelector("button").addEventListener("click", () => {
-    state.shown += PAGE;
-    render();
-  });
-  render();
+  };
+  search.oninput = () => { state.q = search.value.trim(); delayedRender(); };
+  search.onchange = () => { if (state.q) save("queries",[state.q,...saved("queries",[]).filter(q=>q!==state.q)].slice(0,6)); };
+  sort.onchange = () => { state.sort = sort.value; render(); };
+  moreBtn.onclick = () => render(true);
+  addEventListener("pagehide", () => history.replaceState({...history.state,y:scrollY},""));
+  render(false,true);
 }
 
 function renderMega() {
   document.querySelectorAll("[data-mega]").forEach((mega) => {
     const lines = CATEGORIES.map((c) => {
-      const items = inCategory(c.id);
+      const items = summary ? [groupInfo(c.id)?.first].filter(Boolean) : inCategory(c.id);
       if (!items.length) return "";
-      const price = SITE.showPrices ? tf("catalog.from", "From {price}", { price: fromPrice(items) }) : "";
+      const price = SITE.showPrices && groupPrice(c.id,items) ? tf("catalog.from", "From {price}", { price: groupPrice(c.id, items) }) : "";
       return `<a class="mega-line" href="products.html?cat=${c.id}">
-        <img src="${escapeHtml(items[0].images[0])}" alt="" loading="lazy" referrerpolicy="no-referrer">
-        <span><b>${escapeHtml(catName(c))}</b><small>${escapeHtml(tf("catalog.models", "{n} models", { n: items.length }))}${price ? ` · ${escapeHtml(price)}` : ""}</small></span>
+        <img src="${escapeHtml(items[0].images[0])}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+        <span><b>${escapeHtml(catName(c))}</b><small>${escapeHtml(tf("catalog.models", "{n} models", { n: groupInfo(c.id)?.count ?? items.length }))}${price ? ` · ${escapeHtml(price)}` : ""}</small></span>
       </a>`;
     }).join("");
     mega.innerHTML = `<div class="mega-lines">${lines}</div><a class="mega-all" href="products.html">${escapeHtml(t("catalog.all", "All products"))}</a>`;
@@ -991,7 +1214,8 @@ function renderMega() {
 }
 
 async function boot() {
-  const loading = `<p class="empty">${escapeHtml(t("catalog.loading", "Loading products…"))}</p>`;
+  siteControls();
+  const loading = `<p class="empty skeleton" role="status">${escapeHtml(t("catalog.loading", "Loading products…"))}</p>`;
   for (const sel of ["[data-featured]", "[data-grid]", "[data-product-root]"]) {
     const el = document.querySelector(sel);
     if (el) el.innerHTML = loading;
@@ -1001,11 +1225,28 @@ async function boot() {
   } catch {
     catalogError = t("catalog.unavailable", "Products are temporarily unavailable. Please try again, or contact us by email.");
   }
+  await profileReady;
   renderMega();
-  if (document.body.dataset.page === "home") renderHome();
+  if (document.body.dataset.page === "home") { renderHome(); await operations(); }
   if (document.body.dataset.page === "catalog") renderCatalog();
   if (document.body.dataset.page === "product") await renderProduct();
   if (publicProfile) applyProfile(publicProfile);
+  if (catalogError) {
+    document.querySelectorAll(".empty").forEach(el => {
+      const retry = document.createElement("button");
+      retry.className = "btn btn-dark";
+      retry.textContent = label("retry");
+      retry.onclick = () => location.reload();
+      el.append(retry);
+    });
+  } else shopping();
+  metadata();
+  if (history.state?.languageChange) {
+    window.scrollTo({top:history.state.y,behavior:"instant"});
+    history.replaceState({...history.state,languageChange:false},"");
+  } else if (document.body.dataset.page === "home" && location.hash)
+    document.getElementById(location.hash.slice(1))?.scrollIntoView({behavior:"instant"});
+
 }
 
 if (document.body?.dataset?.page) boot();

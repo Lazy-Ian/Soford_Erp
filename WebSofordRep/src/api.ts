@@ -13,6 +13,9 @@ export type ProductDraft = {
   brandName: string
   modelNumber: string
   language: string
+  websiteCategory?: string
+  websiteOptions?: string
+  websiteTranslations?: string
   categoryId: string
   categoryName: string
   categoryPath: string
@@ -211,6 +214,9 @@ export type ListingSuggestion = { title: string; keywords: string[]; notes: stri
 export type Features = { aiSuggestions: boolean }
 export type InquiryStatus = 'New' | 'Replied' | 'Closed' | 'Spam'
 export type Inquiry = {
+  number?: string
+  hasImage?: boolean
+  lines?: { id:string; title:string; option:string; quantity:number; unit:string; note:string }[]
   id: string
   createdAt: string
   name: string
@@ -249,7 +255,12 @@ export type WebsiteTerms = {
   leadTime: string
   warranty: string
 }
+export type WebsiteBlock = { kind:string; key:string; lang:string; title:string; text:string; image:string; mobile:string; link:string; paused:boolean }
 export type WebsiteProfile = {
+  blocks: WebsiteBlock[]
+  hidden: string[]
+  inboxBadge: boolean
+  heroImage?: string
   revision: number
   company: string
   address: string

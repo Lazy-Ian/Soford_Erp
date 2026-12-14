@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Mail, RefreshCw, Save } from 'lucide-react'
 import clsx from 'clsx'
-import { api, errorText, post, type Inquiry, type InquiryPageResult, type InquiryStatus } from '../api'
+import { apiUrl, api, errorText, post, type Inquiry, type InquiryPageResult, type InquiryStatus } from '../api'
 import { Modal, Pagination, Pill, Spinner } from '../components/ui'
 import { useApp } from '../context'
 import { formatDate, type Tone } from '../format'
@@ -145,6 +145,7 @@ function InquiryDialog({ inquiry, onClose, onSaved }: { inquiry: Inquiry; onClos
     ['电话', inquiry.phone],
     ['产品', inquiry.product],
     ['官网商品 ID', inquiry.productId],
+    ['编号', inquiry.number ?? inquiry.id],
     ['数量', inquiry.quantity],
     ['来源页面', inquiry.pageUrl],
     ['IP', inquiry.sourceIp],
@@ -167,6 +168,8 @@ function InquiryDialog({ inquiry, onClose, onSaved }: { inquiry: Inquiry; onClos
           </tbody>
         </table>
       </div>
+      {inquiry.lines?.map(line => <p key={line.id}>{line.id} · {line.title} · {line.option} · {line.quantity} {line.unit} · {line.note}</p>)}
+      {inquiry.hasImage && <a href={apiUrl('/api/inquiries/' + inquiry.id + '/image')} download>下载参考图 PNG</a>}
       <p className="inquiry-message">{inquiry.message}</p>
       <div className="form-grid">
         <label className="field">状态

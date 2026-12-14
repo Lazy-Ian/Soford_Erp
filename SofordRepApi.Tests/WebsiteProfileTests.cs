@@ -91,6 +91,9 @@ public class WebsiteProfileTests(WebsiteProfileFactory factory) : IClassFixture<
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PutAsJsonAsync("/api/website/profile", seeded)).StatusCode);
         var current = await admin.GetFromJsonAsync<WebsiteProfile>("/api/website/profile");
         current!.Address = "Updated address";
+        current.HeroImage = "http://example.org/image.jpg";
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync("/api/website/profile", current)).StatusCode);
+        current.HeroImage = "https://example.org/image.jpg";
         Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync("/api/website/profile", current)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PutAsJsonAsync("/api/website/profile", current)).StatusCode);
 
@@ -102,6 +105,7 @@ public class WebsiteProfileTests(WebsiteProfileFactory factory) : IClassFixture<
         Assert.Equal(HttpStatusCode.OK, (await op.PostAsJsonAsync("/api/auth/login", new { username = "website-operator", password = "operator-test-password", remember = false })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await op.GetAsync("/api/website/profile")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await op.PutAsJsonAsync("/api/website/profile", current)).StatusCode);
+        Assert.Equal(current.HeroImage, (await anonymous.GetFromJsonAsync<WebsiteProfile>("/public/site"))!.HeroImage);
         Assert.Equal("Updated address", (await anonymous.GetFromJsonAsync<WebsiteProfile>("/public/site"))!.Address);
     }
 }

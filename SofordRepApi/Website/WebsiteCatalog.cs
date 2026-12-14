@@ -9,36 +9,46 @@ public sealed class WebsiteCatalog(ProductRepository products)
 {
     private readonly object _gate = new();
     private long _generation = -1;
-    private IReadOnlyList<WebsiteProduct> _items = [];
+    internal sealed record Snapshot(IReadOnlyList<WebsiteProduct> Items, IReadOnlyDictionary<string,string> Descriptions);
 
-    public async Task<IReadOnlyList<WebsiteProduct>> ListAsync()
+    private Snapshot _snapshot = new([], new Dictionary<string,string>());
+
+    internal async Task<Snapshot> ReadAsync()
     {
         var generation = products.Generation;
         lock (_gate)
         {
-            if (generation == _generation) return _items;
+            if (generation == _generation) return _snapshot;
         }
 
-        var items = WebsiteCatalogProjection.Project(await products.GetAllAsync());
+        // The repository migrates legacy rows before returning them. Cache only the public
+        // publication and use one generation for the product card and the detail HTML.
+        var source = await products.GetAllAsync();
+        var descriptions = new Dictionary<string,string>(StringComparer.Ordinal);
+        foreach (var row in source)
+        {
+            if (row.WebsitePublication is { } published && WebsiteCatalogProjection.ValidId(published.Product.Id))
+                descriptions.TryAdd(published.Product.Id, published.Description);
+        }
+        var snapshot = new Snapshot(WebsiteCatalogProjection.Project(source), descriptions);
         lock (_gate)
         {
             if (products.Generation == generation)
             {
-                _items = items;
+                _snapshot = snapshot;
                 _generation = generation;
             }
         }
-
-        return items;
+        return snapshot;
     }
 
-    public async Task<string?> DescriptionAsync(string id)
-    {
-        var product = WebsiteCatalogProjection.Find(await products.GetAllAsync(), id);
-        return product is null ? null : product.WebsitePublication?.Description ?? WebsiteCatalogProjection.SanitizeDetail(product.Description);
-    }
+    public async Task<IReadOnlyList<WebsiteProduct>> ListAsync() => (await ReadAsync()).Items;
+
+    public async Task<string?> DescriptionAsync(string id) => (await ReadAsync()).Descriptions.GetValueOrDefault(id);
 }
 
+public sealed record WebsiteText(string Lang, string Field, string Value);
+public sealed record WebsiteOption(string Name, int Image);
 public sealed record WebsiteProduct(
     string Id,
     string Title,
@@ -53,7 +63,10 @@ public sealed record WebsiteProduct(
     string[] Keywords,
     string[][] Specs)
 {
-    public WebsiteProduct Copy() => this with { Images = [.. Images], Keywords = [.. Keywords], Specs = Specs.Select(x => x.ToArray()).ToArray() };
+    public WebsiteText[] Translations { get; init; } = [];
+    public WebsiteOption[] Options { get; init; } = [];
+    public PriceTier[] Tiers { get; init; } = [];
+    public WebsiteProduct Copy() => this with { Translations = [..Translations], Options = [..Options], Tiers = [..Tiers], Images = [.. Images], Keywords = [.. Keywords], Specs = Specs.Select(x => x.ToArray()).ToArray() };
 }
 
 public sealed record WebsitePublication(WebsiteProduct Product, string Description)
@@ -82,8 +95,9 @@ public static class WebsiteCatalogProjection
     [
         ("artificial-grass", new Regex("grass|turf|lawn", RegexOptions.IgnoreCase | RegexOptions.Compiled)),
         ("eva-mats", new Regex(@"\beva\b|tatami|taekwondo|judo|karate|martial", RegexOptions.IgnoreCase | RegexOptions.ECMAScript | RegexOptions.Compiled)),
-        ("outdoor-playground", new Regex("playground|dog ?bone|paver|brick|outdoor|granule|track", RegexOptions.IgnoreCase | RegexOptions.Compiled)),
+        ("outdoor-playground", new Regex("playground|dog ?bone|paver|brick|outdoor|track", RegexOptions.IgnoreCase | RegexOptions.Compiled)),
         ("rubber-rolls", new Regex(@"\brolls?\b|rolled|stopper", RegexOptions.IgnoreCase | RegexOptions.ECMAScript | RegexOptions.Compiled)),
+        ("outdoor-playground", new Regex("granule", RegexOptions.IgnoreCase | RegexOptions.Compiled)),
         ("gym-tiles", new Regex(".", RegexOptions.Compiled)),
     ];
 
@@ -144,6 +158,17 @@ public static class WebsiteCatalogProjection
     {
         if (string.IsNullOrWhiteSpace(CleanTitle(product.Title ?? ""))) return "请先填写商品标题";
         if (product.Images.Length == 0 || product.Images.Any(x => !Uri.TryCreate(ImageUrl(x), UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))) return "请先补全有效的商品图片";
+        var translations = Translations(product);
+        if (translations.Length > 200 || translations.Any(t=>!WebsiteSeo.Languages.Contains(t.Lang) ||
+            t.Field is not ("Title" or "Description") && !SpecFields.Any(s=>s[0]==t.Field) ||
+            t.Value.Length == 0 || t.Value.Length > (t.Field=="Description" ? 4000 : 300))
+            || translations.DistinctBy(t=>(t.Lang,t.Field)).Count()!=translations.Length)
+            return "请检查官网译文的语言、字段、长度及重复项";
+        var options = Options(product);
+        if (options.Length > 50 || options.Any(o => o.Name.Length is 0 or > 100 || o.Image < 1 || o.Image > Math.Min(6,product.Images.Length))
+            || options.DistinctBy(o => o.Name).Count() != options.Length)
+            return "请核对官网规格名称、重复项和对应图片序号";
+        if (product.TieredPrices.DistinctBy(t=>t.Quantity).Count() != product.TieredPrices.Count) return "阶梯数量不能重复";
         var detail = SanitizeDetail(product.Description);
         if (string.IsNullOrWhiteSpace(detail) || (!Regex.IsMatch(detail, @"<img\b", RegexOptions.IgnoreCase) && string.IsNullOrWhiteSpace(Regex.Replace(detail, "<[^>]*>|&nbsp;", "", RegexOptions.IgnoreCase)))) return "详情为空，请先编辑描述或拉取详情";
         if (product.MinimumOrderQuantity <= 0) return "起订量必须大于 0";
@@ -153,9 +178,11 @@ public static class WebsiteCatalogProjection
         return null;
     }
 
+    internal static bool ValidId(string id) => !string.IsNullOrWhiteSpace(id) && PublicIdPattern.IsMatch(id);
+
     public static ProductRecord? Find(IEnumerable<ProductRecord> source, string id)
     {
-        if (string.IsNullOrWhiteSpace(id) || !PublicIdPattern.IsMatch(id)) return null;
+        if (!ValidId(id)) return null;
         return Select(source).FirstOrDefault(product => PublicId(product) == id);
     }
 
@@ -202,6 +229,16 @@ public static class WebsiteCatalogProjection
         }
     }
 
+    private static WebsiteText[] Translations(ProductRecord product) => product.WebsiteTranslations
+        .Split('\n',StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+        .Select(line=>line.Split('|',3,StringSplitOptions.TrimEntries))
+        .Select(parts=>parts.Length == 3 ? new WebsiteText(parts[0],parts[1],parts[2]) : new WebsiteText("","","")).ToArray();
+
+    private static WebsiteOption[] Options(ProductRecord product) => product.WebsiteOptions
+        .Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+        .Select(line => line.Split('|',StringSplitOptions.TrimEntries))
+        .Select(parts => new WebsiteOption(parts[0], parts.Length == 2 && int.TryParse(parts[1],out var image) ? image : 0)).ToArray();
+
     private static WebsiteProduct ToProduct(ProductRecord product)
     {
         var title = CleanTitle(Whitespace.Replace(product.Title ?? "", " ").Trim());
@@ -231,7 +268,7 @@ public static class WebsiteCatalogProjection
         return new WebsiteProduct(
             PublicId(product),
             title,
-            CategoryOf(title),
+            ValidCategory(product.WebsiteCategory) ? product.WebsiteCategory : CategoryOf(title),
             (product.Images ?? []).Take(6).Select(ImageUrl).ToArray(),
             prices.Count > 0 ? prices.Min() : product.Price,
             prices.Count > 0 ? prices.Max() : product.Price,
@@ -240,11 +277,13 @@ public static class WebsiteCatalogProjection
             product.MinimumOrderQuantity,
             product.LeadTimeDays,
             (product.Keywords ?? []).SelectMany(keyword => keyword.Split(['\n', ','], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)).Take(6).ToArray(),
-            specs.ToArray());
+            specs.ToArray()) { Translations = Translations(product), Options = Options(product), Tiers = (product.TieredPrices ?? []).OrderBy(x=>x.Quantity).ToArray() };
     }
 
     public static string PublicId(ProductRecord product) =>
         product.WebsiteStableId ?? product.WebsitePublication?.Product.Id ?? (string.IsNullOrWhiteSpace(product.RemoteProductId) ? product.Id.ToString("D") : product.RemoteProductId.Trim());
+
+    public static bool ValidCategory(string? id) => Categories.Any(c => c.Id == id);
 
     private static string CategoryOf(string title)
     {
@@ -302,10 +341,11 @@ public static class WebsiteCatalogEndpoints
                 return Results.Ok(result);
             });
         }
+        WebsiteSeo.Map(app);
         app.MapGet("/public/products", async (HttpContext http, WebsiteCatalog catalog) =>
         {
             http.Response.Headers.CacheControl = "no-cache";
-            return Results.Json(await catalog.ListAsync());
+            return Results.Json(await WebsiteBrowse.ViewAsync(catalog, http.Request.Query));
         }).AllowAnonymous().RequireCors(InquiryEndpoints.CorsPolicy);
 
         app.MapGet("/public/products/{id}", async (string id, HttpContext http, WebsiteCatalog catalog) =>

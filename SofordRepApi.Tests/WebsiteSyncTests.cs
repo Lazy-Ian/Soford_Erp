@@ -1,6 +1,24 @@
 public class WebsiteSyncTests
 {
     private static AppPaths Paths() => new(Path.Combine(Path.GetTempPath(), "soford-tests", Guid.NewGuid().ToString("N")));
+    [Fact]
+    public async Task WebsiteCategory_OnlyChangesOnSync()
+    {
+        var repo = new ProductRepository(Paths(), TimeProvider.System);
+        var draft = Valid("ROLL");
+        draft.Title = "Rubber flooring roll with EPDM granule";
+        var created = await repo.CreateAsync(draft);
+        await repo.SyncWebsiteAsync([created.Id], false, "Admin");
+        await repo.UpdateAsync(created.Id, p => p.WebsiteCategory = "outdoor-playground");
+        var changed = (await repo.GetAsync(created.Id))!;
+        Assert.True(changed.HasWebsiteChanges);
+        Assert.Equal("rubber-rolls", changed.WebsitePublication!.Product.Category);
+        await repo.SyncWebsiteAsync([created.Id], false, "Admin");
+        var published = (await repo.GetAsync(created.Id))!;
+        Assert.False(published.HasWebsiteChanges);
+        Assert.Equal("outdoor-playground", published.WebsitePublication!.Product.Category);
+    }
+
     private static ProductRecord Valid(string sku) => new()
     {
         Id = Guid.NewGuid(), Sku = sku, Title = "Rubber gym tile", Description = "<p>Technical details</p>",

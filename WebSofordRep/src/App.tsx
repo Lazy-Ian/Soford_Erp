@@ -70,7 +70,8 @@ function App() {
   const [newInquiries, setNewInquiries] = useState(0)
   const refreshInquiries = useCallback(async () => {
     try {
-      setNewInquiries((await api<{ new: number }>('/api/inquiries/summary')).new)
+      const summary = await api<{ new: number; badge?: boolean }>('/api/inquiries/summary')
+      setNewInquiries(summary.badge === false ? 0 : summary.new)
     } catch {
       // The badge is a convenience; the page itself reports errors.
     }

@@ -14,8 +14,8 @@ const SOFORD_I18N = {
     "meta.catalogTitle": "Products — Soford Rubber Flooring, Artificial Grass & EVA Mats",
     "meta.catalogDesc": "Browse Soford's full range: rubber gym tiles and rolls, outdoor playground flooring, artificial grass and EVA foam mats. Specifications, MOQ and FOB prices.",
     "hero.eyebrow": "Factory direct · Shandong, China",
-    "hero.title": "Floors built to take a <em>beating.</em>",
-    "hero.lead": "Soford manufactures rubber gym flooring, outdoor safety surfaces, artificial grass and EVA mats for gyms, contractors and distributors worldwide — with your size, colour and logo.",
+    "hero.title": "Rubber flooring <em>made to fit.</em>",
+    "hero.lead": "Gym flooring, playground surfaces, artificial grass and EVA mats. Custom sizes, colours and logos.",
     "hero.browse": "Browse products",
     "hero.quote": "Request a free quote",
     "stats.models": "Product models",
@@ -26,8 +26,8 @@ const SOFORD_I18N = {
     "lines.eyebrow": "Product lines",
     "lines.title": "One factory for every surface.",
     "lines.lead": "From 4 mm rolls to 50 mm deadlift tiles, from football turf to taekwondo mats — choose a line to see every model, size and price.",
-    "popular.eyebrow": "Popular now",
-    "popular.title": "Best-selling models",
+    "popular.eyebrow": "Products",
+    "popular.title": "Selected models",
     "popular.all": "View all products",
     "apps.eyebrow": "Applications",
     "apps.title": "Where our floors go to work",
@@ -244,8 +244,8 @@ const SOFORD_I18N = {
     "meta.catalogTitle": "产品目录 — Soford 橡胶地板、人造草坪与 EVA 垫",
     "meta.catalogDesc": "浏览 Soford 全系列：橡胶健身地砖与卷材、户外游乐场地垫、人造草坪和 EVA 泡沫垫。含规格、起订量与 FOB 价格。",
     "hero.eyebrow": "工厂直供 · 中国山东",
-    "hero.title": "经得起高强度使用的<em>地面。</em>",
-    "hero.lead": "Soford 为全球健身房、工程商和经销商生产橡胶健身地板、户外安全地垫、人造草坪和 EVA 垫，尺寸、颜色和标识均可按你的要求定制。",
+    "hero.title": "橡胶地板，<em>按需定制。</em>",
+    "hero.lead": "健身地板、户外安全地垫、人造草坪和 EVA 垫，支持定制尺寸、颜色与标识。",
     "hero.browse": "浏览产品",
     "hero.quote": "免费询价",
     "stats.models": "产品型号",
@@ -256,8 +256,8 @@ const SOFORD_I18N = {
     "lines.eyebrow": "产品线",
     "lines.title": "一个工厂，覆盖各类地面。",
     "lines.lead": "从 4 mm 卷材到 50 mm 举重地砖，从足球人造草到跆拳道垫——选择产品线即可查看全部型号、规格和价格。",
-    "popular.eyebrow": "热销",
-    "popular.title": "畅销型号",
+    "popular.eyebrow": "产品",
+    "popular.title": "精选型号",
     "popular.all": "查看全部产品",
     "apps.eyebrow": "应用场景",
     "apps.title": "我们的地面用在哪里",
@@ -480,8 +480,8 @@ function sofordLang() {
   let saved = "";
   try { saved = localStorage.getItem("soford.lang") || ""; } catch { /* private mode */ }
   const query = new URLSearchParams(location.search).get("lang") || "";
-  const lang = SOFORD_I18N[query] ? query : saved;
-  return SOFORD_I18N[lang] ? lang : "en";
+  const lang = Object.hasOwn(SOFORD_I18N,query) ? query : saved;
+  return Object.hasOwn(SOFORD_I18N,lang) ? lang : "en";
 }
 
 function sofordT(key, fallback) {

@@ -162,7 +162,12 @@ test("thickness filters and shortened card titles", () => {
   assert.deepEqual([...context.thicknessNumbers("10 12 25mm")], [10, 12, 25]);
   assert.equal(context.matchesThick("6mm", "10"), true);
   assert.equal(context.matchesThick("6mm", "25"), false);
-  assert.equal(context.matchesThick("12mm", "25"), true);
+  assert.equal(context.matchesThick("12mm", "25"), false);
+  assert.equal(context.matchesThick("3-12mm", "25"), false);
+  for (const n of [15, 25]) assert.equal(context.matchesThick(n+"mm", "25"), true);
+  for (const n of [30, 50]) assert.equal(context.matchesThick(n+"mm", "50"), true);
+  assert.equal(context.matchesThick("55mm", "50"), false);
+  assert.equal(context.normalizeSearch(" 20 MM  "), context.normalizeSearch("20mm"));
   assert.equal(context.matchesThick("20mm 25mm 30mm", "50"), true);
   assert.equal(context.matchesThick("20mm 25mm 30mm", "10"), false);
   assert.equal(context.matchesThick("", "10"), false);

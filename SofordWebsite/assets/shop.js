@@ -1,0 +1,966 @@
+// Shared shopping controls. Product data stays in the published catalog.
+const shopLabels = {
+  unavailable:["Unavailable","已失效","No disponible","Indisponível","Indisponible","Nicht verfügbar","Недоступно","غير متاح"],
+  choose:["Choose again","重新选择","Elegir de nuevo","Escolher de novo","Choisir à nouveau","Neu wählen","Выберите снова","اختر مجددًا"],
+  language:["Language","语言","Idioma","Idioma","Langue","Sprache","Язык","اللغة"],
+  price:["Price","价格","Precio","Preço","Prix","Preis","Цена","السعر"],
+  piece:["pc","件","ud.","un.","pc","Stk.","шт.","قطعة"],
+  Length:["Length","长度","Longitud","Comprimento","Longueur","Länge","Длина","الطول"],
+  Density:["Density","密度","Densidad","Densidade","Densité","Dichte","Плотность","الكثافة"],
+  Gauge:["Gauge","针距","Galga","Calibre","Jauge","Teilung","Шаг","المقياس"],
+  Backing:["Backing","底背","Base","Base","Support","Rücken","Основа","البطانة"],
+  Hardness:["Hardness","硬度","Dureza","Dureza","Dureté","Härte","Твёрдость","الصلابة"],
+  Feature:["Feature","特点","Característica","Característica","Caractéristique","Merkmal","Особенности","الميزة"],
+  Certificate:["Certificate","证书","Certificado","Certificado","Certificat","Zertifikat","Сертификат","الشهادة"],
+  Warranty:["Warranty","质保","Garantía","Garantia","Garantie","Garantie","Гарантия","الضمان"],
+  Packing:["Packing","包装","Embalaje","Embalagem","Emballage","Verpackung","Упаковка","التعبئة"],
+  fire:["Fire protection","防火","Protección contra incendios","Proteção contra incêndios","Protection incendie","Brandschutz","Огнезащита","الحماية من الحريق"],
+  featured:["Selected models","精选型号","Modelos destacados","Modelos selecionados","Notre sélection","Ausgewählte Modelle","Подборка моделей","منتجات مختارة"],
+  favorites:["Favorites","收藏","Favoritos","Favoritos","Favoris","Favoriten","Избранное","المفضلة"],
+  preview:["Preview","预览","Vista previa","Prévia","Aperçu","Vorschau","Просмотр","معاينة"],
+  list:["List","列表","Lista","Lista","Liste","Liste","Список","قائمة"],
+  grid:["Grid","网格","Cuadrícula","Grade","Grille","Raster","Сетка","شبكة"],
+  size:["Size","尺寸","Tamaño","Tamanho","Taille","Größe","Размер","المقاس"],
+  min:["Minimum","下限","Mínimo","Mínimo","Minimum","Minimum","Минимум","الحد الأدنى"],
+  history:["Clear history","清除历史","Borrar historial","Limpar histórico","Effacer l’historique","Verlauf löschen","Очистить историю","مسح السجل"],
+  basket:["Quote list","询价清单","Cotización","Cotação","Devis","Anfrageliste","Заявка","طلب عرض"],
+  note:["Note","备注","Nota","Nota","Note","Notiz","Примечание","ملاحظة"],
+  phone:["Phone","电话","Teléfono","Telefone","Téléphone","Telefon","Телефон","الهاتف"],
+  more:["Show more","展开全文","Ver más","Ver mais","Voir plus","Mehr anzeigen","Ещё","المزيد"],
+  file:["Image","图片附件","Imagen","Imagem","Image","Bild","Изображение","صورة"],
+  video:["Video","视频","Vídeo","Vídeo","Vidéo","Video","Видео","فيديو"],
+  filter: ["Filters","筛选","Filtros","Filtros","Filtres","Filter","Фильтры","تصفية"],
+  clear: ["Reset","重置","Restablecer","Limpar","Réinitialiser","Zurücksetzen","Сбросить","إعادة ضبط"],
+  compare: ["Compare","对比","Comparar","Comparar","Comparer","Vergleichen","Сравнить","مقارنة"],
+  recent: ["Recently viewed","最近浏览","Vistos recientemente","Vistos recentemente","Vus récemment","Zuletzt angesehen","Недавно просмотренные","شوهدت مؤخرًا"],
+  retry: ["Try again","重试","Reintentar","Tentar novamente","Réessayer","Erneut versuchen","Повторить","إعادة المحاولة"],
+  close: ["Close","关闭","Cerrar","Fechar","Fermer","Schließen","Закрыть","إغلاق"],
+  top: ["Back to top","返回顶部","Volver arriba","Voltar ao topo","Haut de page","Nach oben","Наверх","أعلى الصفحة"],
+  specs: ["Specifications","规格","Especificaciones","Especificações","Caractéristiques","Technische Daten","Характеристики","المواصفات"],
+  material: ["Material","材质","Material","Material","Matériau","Material","Материал","المادة"],
+  color: ["Color","颜色","Color","Cor","Couleur","Farbe","Цвет","اللون"],
+  use: ["Application","用途","Uso","Uso","Usage","Einsatz","Применение","الاستخدام"],
+  max: ["Maximum","上限","Máximo","Máximo","Maximum","Maximal","Максимум","الحد الأقصى"],
+  next: ["Next","下一张","Siguiente","Próxima","Suivante","Weiter","Далее","التالي"],
+  prev: ["Previous","上一张","Anterior","Anterior","Précédente","Zurück","Назад","السابق"],
+};
+function label(key) {
+  return shopLabels[key][SOFORD_LANGS.findIndex(l => l.id === document.documentElement.lang)] || shopLabels[key][0];
+}
+function saved(key, fallback) {
+  try { return JSON.parse(sessionStorage.getItem("soford." + key)) ?? fallback; }
+  catch { return fallback; }
+}
+function save(key, value) {
+  try {
+    if (value === null) sessionStorage.removeItem("soford." + key);
+    else sessionStorage.setItem("soford." + key, JSON.stringify(value));
+  } catch { /* Storage is optional. */ }
+}
+let favorites = saved("favorites",[]);
+let basket = saved("basket",[]);
+const recentIds = saved("recent", []);
+let selection = saved("compare", []);
+let summary = null;
+let currentDetail;
+const groupInfo = id => summary?.groups.find(g => g.id === id);
+function groupPrice(id, items) {
+  const group = groupInfo(id);
+  if (!group) return fromPrice(items);
+  return group.price > 0 && /^[A-Z]{3}$/.test(group.currency) && group.unit ?
+    money(group.price, group.currency) + " / " + unitLabel(group.unit) : "";
+}
+function modal(content, title, kind = "") {
+  const previous = document.activeElement;
+  const box = document.createElement("dialog");
+  box.className = "shop-dialog " + kind;
+  box.setAttribute("aria-label", title);
+  box.innerHTML = '<button class="dismiss" aria-label="' + label("close") + '">×</button>';
+  if (typeof content === "string") box.insertAdjacentHTML("beforeend", content);
+  else box.append(content);
+  document.body.append(box);
+  box.querySelector(".dismiss").onclick = () => box.close();
+  box.onclick = e => {
+    const rect = box.getBoundingClientRect();
+    if (e.target === box && (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom))
+      box.querySelector(".dismiss").click();
+  };
+  box.addEventListener("close", () => {
+    box.remove();
+    if (previous?.isConnected && !document.querySelector("dialog[open]")) previous.focus({preventScroll:true});
+  });
+  box.showModal();
+  return box;
+}
+
+function siteControls() {
+  const top = document.createElement("button");
+  top.className = "to-top";
+  top.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 12l8-8 8 8M12 4v16"/></svg>';
+  const viewport = () => {
+    document.documentElement.style.setProperty("--available", (window.visualViewport?.height || innerHeight)+"px");
+    document.body.classList.toggle("typing", matchMedia("(pointer:coarse), (max-width:820px)").matches &&
+      !!document.activeElement?.matches("input:not([type=checkbox]),textarea"));
+  };
+  window.visualViewport?.addEventListener("resize",viewport);
+  document.addEventListener("focusin",viewport);
+  document.addEventListener("focusout",()=>requestAnimationFrame(viewport));
+  viewport();
+  top.setAttribute("aria-label", label("top"));
+  top.onclick = () => window.scrollTo({top: 0});
+  document.body.append(top);
+  const update = () => { top.hidden = scrollY < innerHeight; };
+  update();
+  addEventListener("scroll", update, { passive: true });
+  const compact = matchMedia("(max-width: 600px)");
+  const language = document.querySelector(".lang-switch select");
+  language.setAttribute("aria-label",label("language"));
+  language.addEventListener("change", () => {
+    const target = new URL(location.href);
+    target.searchParams.set("lang",language.value);
+    save("languagePosition",{url:target.href, y:scrollY, shown:history.state?.shown});
+  },true);
+  const position = saved("languagePosition",null);
+  save("languagePosition",null);
+  if (position?.url === location.href) history.replaceState({y:position.y,shown:position.shown,languageChange:true},"");
+  const updateLanguage = () => {
+    for (const option of language.options) {
+      const full = SOFORD_LANGS.find(l=>l.id===option.value).label;
+      option.textContent = compact.matches ? option.value.toUpperCase() : full;
+      option.setAttribute("aria-label",full);
+    }
+  };
+  updateLanguage();
+  compact.addEventListener("change",updateLanguage);
+  const closeMenu = () => {
+    nav.classList.remove("open");
+    toggle.setAttribute("aria-expanded", "false");
+  };
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && nav.classList.contains("open")) {
+      closeMenu();
+      toggle.focus();
+    }
+  });
+  document.addEventListener("click", e => {
+    if (!nav.contains(e.target) && !toggle.contains(e.target)) closeMenu();
+  });
+  matchMedia("(max-width: 820px)").addEventListener("change", closeMenu);
+  document.addEventListener("error", e => {
+    const img = e.target;
+    if (img instanceof HTMLImageElement && !img.dataset.failed) {
+      if (img.dataset.fallback && img.src!==safeHttpUrl(img.dataset.fallback)) {
+        img.src=img.dataset.fallback;
+        return;
+      }
+      img.dataset.failed = "1";
+      img.src = "assets/logo.png";
+    }
+  }, true);
+}
+
+function filterControls(onReset) {
+  const filters = document.querySelector(".filters");
+  const panel = document.createElement("div");
+  panel.className = "filter-panel";
+  panel.append(...Array.from(filters.children).slice(1));
+  for (const [key, title] of Object.entries({material:label("material"),color:label("color"),use:label("use"),size:label("size"),min:label("min")+" · "+label("price"),
+    moq:label("max")+" · MOQ",price:label("max")+" · "+label("price")})) {
+    const numeric = ["min","moq","price"].includes(key);
+    panel.insertAdjacentHTML("beforeend", `<label>${escapeHtml(title)}<input data-facet="${key}" type="${numeric ? "number" : "search"}" ${numeric ? 'min="0" step="any"' : 'maxlength="80"'}></label>`);
+  }
+  const bases = summary?.bases || [...new Set(PRODUCTS.map(p=>p.currency+"/"+p.unit))];
+  panel.querySelector("[data-facet=min]").parentElement.insertAdjacentHTML("beforebegin",
+    '<label>'+escapeHtml(label("price"))+' / MOQ<select data-facet="basis"><option value="">—</option>'+
+    bases.map(v=>'<option>'+escapeHtml(v)+'</option>').join("")+'</select></label>');
+  const reset = document.createElement("button");
+  reset.className = "btn btn-line";
+  reset.textContent = label("clear");
+  reset.onclick = onReset;
+  panel.append(reset);
+  const open = document.createElement("button");
+  open.className = "btn btn-dark filter-open";
+  open.textContent = label("filter");
+  filters.append(open, panel);
+  const done = document.createElement("button");
+  done.className = "btn btn-primary filter-done";
+  panel.append(done);
+  let box;
+  open.onclick = () => {
+    box = modal(panel, label("filter"), "filter-sheet");
+    done.onclick = () => box.close();
+    box.addEventListener("close", () => filters.append(panel));
+  };
+  matchMedia("(max-width: 1024px)").addEventListener("change", () => box?.close());
+  return panel;
+}
+
+function updateComparison() {
+  const bar = document.querySelector(".compare-bar");
+  if (!bar) return;
+  bar.hidden = !selection.length;
+  bar.firstChild.textContent = label("compare")+" · "+selection.length+"/4";
+  document.querySelectorAll("[data-pick]").forEach(input => {
+    input.checked = selection.includes(input.closest(".card").dataset.id);
+    input.disabled = !input.checked && selection.length >= 4;
+  });
+  save("compare",selection);
+}
+
+function compareProducts() {
+  const products = selection.map(id => byId.get(id)).filter(Boolean);
+  const row = (name, cell) => "<tr><th>"+escapeHtml(name)+"</th>"+products.map(p=>"<td>"+cell(p)+"</td>").join("")+"</tr>";
+  const textRow = (name, get) => row(name,p => escapeHtml(get(p) || "—"));
+  const table = row(t("form.product","Product"), p =>
+    `<a href="product.html?id=${encodeURIComponent(p.id)}"><img src="${escapeHtml(p.images[0])}" alt="">${escapeHtml(shortTitle(p.title))}</a>
+    <button data-remove="${escapeHtml(p.id)}" aria-label="${escapeHtml(t("catalog.remove","Remove"))}">×</button>`) +
+    textRow(t("catalog.thickness","Thickness"),productThickRaw) +
+    textRow(label("material"),p=>spec(p,"Material")) +
+    textRow(label("color"),p=>spec(p,"Color")) +
+    (SITE.showPrices ? textRow(label("price"),p=>priced(p)?priceText(p)+" / "+unitLabel(p.unit):priceText(p)) : "") +
+    textRow("MOQ",p=>p.moq+" "+unitLabel(p.unit)) +
+    textRow(t("pd.lead","Lead time"),p=>leadTimeText(p)+(p.leadTimeDays>0?" "+t("pd.days","days"):""));
+  const box = modal(`<h2>${label("compare")}</h2><div class="compare-scroll"><table>${table}</table></div><button class="btn btn-primary">${escapeHtml(t("pd.quote","Request a quote"))}</button>`,label("compare"),"comparison");
+  box.querySelectorAll("[data-remove]").forEach(btn => btn.onclick = () => {
+    selection = selection.filter(id=>id!==btn.dataset.remove);
+    updateComparison();
+    box.close();
+    if (selection.length) compareProducts();
+  });
+  box.querySelector(".btn-primary").onclick = () => { box.close(); quickInquiry(products,false); };
+}
+
+function quickInquiry(products,sample) {
+  const first = products[0];
+  const multiple = products.length > 1;
+  const product = multiple ? {title:products.map(p=>p.id).join(", ")} : first;
+  const title = sample ? t("pd.sample","Ask for a sample") : t("pd.quote","Request a quote");
+  const box = modal(inquiryPanel(product),title,"quick");
+  const form = box.querySelector("form");
+  const head = form.querySelector(".pd-form-head");
+  head.querySelector("h3").textContent = title;
+  for (const item of products) {
+    const preview = document.createElement("p");
+    preview.className = "preview";
+    const img = new Image();
+    img.src = item.images[0];
+    img.alt = "";
+    preview.append(img,[shortTitle(item.title),productThickRaw(item),"MOQ "+item.moq+" "+unitLabel(item.unit)].filter(Boolean).join(" · "));
+    head.append(preview);
+  }
+  form.dataset.intent = sample ? "sample" : "quote";
+  form.dataset.draft = "quick-"+form.dataset.intent+"-"+products.map(p=>p.id).join(",");
+  if (multiple) form.dataset.products = products.map(p=>p.id+" · "+shortTitle(p.title)).join("\n");
+  form.elements.message.value = tf(sample ? "form.sampleMsg" : "form.quoteMsg","",{
+    title:multiple ? product.title : first.title,unit:multiple ? "" : unitLabel(first.unit)
+  });
+  form.quoteProducts = products;
+  bindInquiryForm(form,multiple ? null : first);
+  box.addEventListener("cancel",e=>{if(form.getAttribute("aria-busy")==="true") e.preventDefault();});
+}
+
+function bindDraft(form, product) {
+  const key = "draft:"+(form.dataset.draft || document.body.dataset.page+"-"+(product?.id || "general"));
+  const fields = ["name","company","email","country","phone","quantity","message","buyerType"];
+  const draft = saved(key,{});
+  if (draft.category && form.elements.product.tagName === "SELECT" && !product) {
+    const index = CATEGORIES.findIndex(c => c.id === draft.category);
+    if (index >= 0) form.elements.product.selectedIndex = index + 1;
+  }
+  for (const name of fields) {
+    if (typeof draft[name] === "string" && form.elements[name]) form.elements[name].value = draft[name];
+  }
+  if (draft.intent) form.dataset.intent = draft.intent;
+  if (draft.intent === "sample" && form.querySelector("h3")) form.querySelector("h3").textContent = t("pd.sample","Ask for a sample");
+  form.querySelectorAll(".field > label").forEach(el=>{
+    const input = el.nextElementSibling;
+    if (!input?.name) return;
+    if (input.id) return;
+    input.id = (form.closest("dialog") ? "quick-" : "field-")+input.name;
+    el.htmlFor = input.id;
+  });
+  const persist = () => {
+    const data = {intent:form.dataset.intent};
+    if (!product && form.elements.product.tagName === "SELECT")
+      data.category = CATEGORIES[form.elements.product.selectedIndex-1]?.id;
+    for (const name of fields) if (form.elements[name]) data[name] = form.elements[name].value;
+    save(key,data);
+  };
+  form.addEventListener("input",persist);
+  form.addEventListener("change",persist);
+  return () => save(key,null);
+}
+
+function shopping() {
+  const id = new URLSearchParams(location.search).get("id");
+  if (matchMedia("(hover:hover) and (pointer:fine)").matches) {
+    document.addEventListener("pointerover",e=>{
+      const area = e.target.closest(".card-img");
+      if (!area || area.children.length > 1) return;
+      const second = byId.get(area.closest(".card").dataset.id)?.images[1];
+      if (!second) return;
+      const img = new Image();
+      img.alt = "";
+      img.referrerPolicy = "no-referrer";
+      img.onload = () => { if (!img.dataset.failed) img.classList.add("ready"); };
+      area.append(img);
+      img.src = second;
+    });
+  }
+  if (document.body.dataset.page === "product" && byId.has(id)) {
+    save("recent",[id,...recentIds.filter(x=>x!==id)].slice(0,4));
+  }
+  const recent = recentIds.filter(x=>x!==id).map(x=>byId.get(x)).filter(Boolean);
+  if (recent.length && document.body.dataset.page !== "home") {
+    document.querySelector("main").insertAdjacentHTML("beforeend",`<section class="wrap recent"><h2>${label("recent")}</h2><div class="grid">${recent.map(cardHtml).join("")}</div></section>`);
+  }
+  selection = selection.filter(id=>byId.has(id));
+  collectionTools();
+  const bar = document.createElement("div");
+  bar.className = "compare-bar";
+  bar.innerHTML = '<button></button><button aria-label="'+label("clear")+'">×</button>';
+  bar.firstChild.onclick = compareProducts;
+  bar.lastChild.onclick = () => {selection = [];updateComparison();};
+  document.body.append(bar);
+  updateComparison();
+  document.addEventListener("change",e=>{
+    if (!e.target.matches("[data-pick]")) return;
+    const id = e.target.closest(".card").dataset.id;
+    selection = e.target.checked ? [...selection,id].slice(0,4) : selection.filter(x=>x!==id);
+    updateComparison();
+  });
+  document.addEventListener("click",e=>{
+    const a = e.target.closest(".card-actions a");
+    if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const item = byId.get(a.closest(".card").dataset.id);
+    if (!item) return;
+    e.preventDefault();
+    quickInquiry([item],!a.classList.contains("quote"));
+  });
+  addEventListener("pageshow",e=>{
+    if (e.persisted) {
+      const ids = saved("compare",[]);
+      const latest = saved("recent",[]);
+      if (ids.some(x=>!byId.has(x)) || latest.join() !== recentIds.join()) {
+        location.reload();
+        return;
+      }
+      selection = ids;
+      updateComparison();
+    }
+  });
+}
+
+function gallery(root,p) {
+  const main = root.querySelector(".pd-main");
+  const thumbs = [...root.querySelectorAll(".pd-thumbs button")];
+  let index = 0;
+  let viewer;
+  function show(i) {
+    index = (i+thumbs.length)%thumbs.length;
+    thumbs.forEach((btn,n)=>{
+      btn.setAttribute("aria-current",String(n===index));
+      btn.setAttribute("aria-label",(n+1)+" / "+thumbs.length);
+    });
+    for (const container of [main,viewer].filter(Boolean)) {
+      const img = container.querySelector("img");
+      delete img.dataset.failed;
+      img.src = p.images[index];
+      img.classList.remove("magnified");
+      container.querySelector("output").textContent = (index+1)+" / "+thumbs.length;
+    }
+    const thumb = thumbs[index];
+    const strip = thumb.parentElement;
+    strip.scrollLeft += thumb.getBoundingClientRect().left-strip.getBoundingClientRect().left-(strip.clientWidth-thumb.clientWidth)/2;
+  }
+  function controls(el) {
+    el.insertAdjacentHTML("beforeend",`<output></output><button class="prev" aria-label="${label("prev")}">‹</button><button class="next" aria-label="${label("next")}">›</button>`);
+    el.querySelector(".prev").onclick = () => show(index-1);
+    el.querySelector(".next").onclick = () => show(index+1);
+    el.onkeydown = e => {
+      if (e.key==="ArrowLeft" || e.key==="ArrowRight") {
+        e.preventDefault();
+        show(index+(e.key==="ArrowLeft"?-1:1));
+      }
+    };
+    let start;
+    el.ontouchstart = e => {start=e.touches.length===1 ? e.touches[0] : null;};
+    el.ontouchend = e => {
+      if (!start || el.querySelector(".magnified")) return;
+      const dx = e.changedTouches[0].clientX-start.clientX;
+      if (Math.abs(dx)>Math.max(45,Math.abs(e.changedTouches[0].clientY-start.clientY))) {
+        if (e.cancelable) e.preventDefault();
+        show(index+(dx<0?1:-1));
+      }
+    };
+  }
+  controls(main);
+  thumbs.forEach((btn,n)=>btn.onclick=()=>show(n));
+  show(0);
+  main.querySelector(".pd-zoom").onclick = () => {
+    viewer = modal('<div class="zoom-scroll"><img></div>',p.title,"viewer");
+    const image = viewer.querySelector("img");
+    image.alt = p.title;
+    const area = image.parentElement;
+    image.draggable = false;
+    image.ondblclick = () => image.classList.toggle("magnified");
+    const zoom = document.createElement("button");
+    zoom.className = "zoom-toggle";
+    zoom.textContent = "±";
+    zoom.setAttribute("aria-label",t("pd.zoom","Zoom"));
+    zoom.onclick = image.ondblclick;
+    viewer.append(zoom);
+    let drag;
+    image.onpointerdown = e=>{
+      if (!image.classList.contains("magnified")) return;
+      image.setPointerCapture(e.pointerId);
+      drag = [area.scrollLeft+e.clientX,area.scrollTop+e.clientY];
+    };
+    image.onpointermove = e=>{
+      if (!drag) return;
+      area.scrollTo(drag[0]-e.clientX,drag[1]-e.clientY);
+    };
+    image.onlostpointercapture = ()=>{drag=null;};
+    viewer.onclose = () => {viewer = null;};
+    controls(viewer);
+    show(index);
+  };
+  const dock = document.querySelector(".dock");
+  dock.querySelector(".dock-link").remove();
+  const sample = document.createElement("button");
+  sample.className = "btn btn-line";
+  sample.textContent = t("card.sample","Sample");
+  sample.onclick = () => root.querySelector("[data-pd-sample]").click();
+  dock.prepend(sample);
+  const links = document.createElement("nav");
+  links.className = "pd-nav";
+  for (const [selector,anchor,text] of [[".pd","overview",t("form.product","Product")],[".specs","specs",label("specs")],[".pd-detail","details",t("pd.detail","Details")],["#inquiry","inquiry",t("nav.quote","Get a quote")]]) {
+    const section = root.querySelector(selector);
+    if (!section) continue;
+    section.id = anchor;
+    const a = document.createElement("a");
+    a.href = "#"+anchor;
+    a.textContent = text;
+    links.append(a);
+  }
+  root.prepend(links);
+  const highlight = () => {
+    let active = links.firstChild;
+    for (const link of links.children) if (document.getElementById(link.hash.slice(1)).getBoundingClientRect().top<=145) active=link;
+    for (const link of links.children) link.classList.toggle("current",link===active);
+  };
+  highlight();
+  addEventListener("scroll",highlight,{passive:true});
+  if (!history.state?.languageChange && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+}
+
+function cardTools(p) {
+  return '<div class="card-tools"><button data-preview>'+label("preview")+'</button>'+
+    '<button data-fav aria-label="'+label("favorites")+'" aria-pressed="'+favorites.includes(p.id)+'">♥</button>'+
+    '<button data-add aria-label="'+label("basket")+'">＋</button></div>';
+}
+
+function collectionTools() {
+  favorites = favorites.filter(id=>byId.has(id));
+  const tools = document.createElement("div");
+  tools.className = "collection";
+  document.querySelector(".lang-switch").before(tools);
+  tools.innerHTML = '<button aria-label="'+label("favorites")+'"></button><button aria-label="'+label("basket")+'"></button>';
+  const update = () => {
+    tools.firstChild.textContent = "♥ "+favorites.length;
+    tools.lastChild.innerHTML = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 3h14v18H5zM8 8h8m-8 4h8m-8 4h5"/></svg> '+basket.length;
+    document.querySelectorAll("[data-fav]").forEach(btn=>btn.setAttribute("aria-pressed",favorites.includes(btn.closest("[data-id]").dataset.id)));
+    save("favorites",favorites);
+    save("basket",basket);
+  };
+  update();
+  tools.firstChild.onclick = () => {modal('<h2>'+label("favorites")+'</h2><div class="grid">'+
+    (favorites.map(id=>cardHtml(byId.get(id))).join("") || "—")+'</div>',label("favorites"),"comparison");updateComparison();};
+  tools.lastChild.onclick = () => {update(); openBasket(update);};
+  addEventListener("pageshow",e=>{
+    if (e.persisted && (JSON.stringify(saved("basket",basket))!==JSON.stringify(basket) ||
+      JSON.stringify(saved("favorites",favorites))!==JSON.stringify(favorites))) location.reload();
+  });
+  document.addEventListener("click",e=>{
+    const btn = e.target.closest("[data-fav],[data-preview],[data-add]");
+    if (!btn) return;
+    const id = btn.closest("[data-id]").dataset.id;
+    const p = byId.get(id);
+    if (btn.hasAttribute("data-fav")) {
+      favorites = favorites.includes(id) ? favorites.filter(x=>x!==id) : [id,...favorites].slice(0,20);
+      if (!favorites.includes(id) && btn.closest("dialog.comparison")) btn.closest(".card")?.remove();
+    } else if (btn.hasAttribute("data-preview")) {
+      const box = modal(cardHtml(p),label("preview"),"preview-box");
+      box.querySelector("[data-preview]").remove();
+      box.querySelector(".pick").remove();
+      updateComparison();
+    } else {
+      const option = btn.closest(".pd-actions")?.querySelector("select")?.value;
+      const quantity = btn.closest(".pd-actions") && document.querySelector(".tiers input")?.valueAsNumber;
+      const existing = basket.find(x=>x.id===id);
+      if (existing && quantity>=p.moq) existing.quantity=quantity;
+      if (existing && option) existing.option=option;
+      if (!existing && basket.length<12) basket.push({id,quantity:quantity>=p.moq?quantity:p.moq,option:option||"",note:""});
+      openBasket(update);
+    }
+    update();
+  });
+}
+
+function suggest(input) {
+  const panel = document.createElement("div");
+  panel.className = "suggestions";
+  panel.hidden = true;
+  panel.id = "matches";
+  input.autocomplete = "off";
+  input.maxLength = 100;
+  input.setAttribute("aria-controls",panel.id);
+  input.setAttribute("role","combobox");
+  input.setAttribute("aria-autocomplete","list");
+  input.setAttribute("aria-expanded","false");
+  panel.setAttribute("role","listbox");
+  input.after(panel);
+  let index = -1, version = 0, timer;
+  const remember = () => {
+    const q = input.value.trim();
+    if (q) save("queries",[q,...saved("queries",[]).filter(x=>x!==q)].slice(0,6));
+  };
+  const hide = () => {
+    version++;
+    clearTimeout(timer);
+    panel.hidden = true;
+    input.setAttribute("aria-expanded","false");
+    input.removeAttribute("aria-activedescendant");
+  };
+  const show = (items,clear=false) => {
+    index = -1;
+    panel.replaceChildren();
+    for (const term of [...new Set(items),...(clear?[null]:[])]) {
+      const btn = document.createElement("button");
+      btn.id = "term-"+panel.childElementCount;
+      btn.setAttribute("role","option");
+      btn.textContent = term || label("history");
+      btn.onmousedown = e=>e.preventDefault();
+      btn.onclick = ()=>{
+        if (!term) save("queries",[]);
+        else {
+          input.value = term;
+          input.dispatchEvent(new Event("input"));
+          remember();
+        }
+        hide();
+      };
+      panel.append(btn);
+    }
+    panel.hidden = !panel.childElementCount;
+    input.setAttribute("aria-expanded",!panel.hidden);
+  };
+  const lookup = () => {
+    hide();
+    const q = input.value.trim(), current = version;
+    if (!q) {
+      const recent = saved("queries",[]);
+      return show([...recent,"EPDM","EVA","20mm"],recent.length>0);
+    }
+    if (!summary?.bases) return;
+    timer = setTimeout(async()=>{
+      try {
+        const data = await fetchView("suggest",{q,lang:document.documentElement.lang});
+        if (version===current) show(data.suggestions || []);
+      } catch { /* Search itself remains available. */ }
+    },160);
+  };
+  input.addEventListener("input",lookup);
+  input.onfocus = lookup;
+  input.onkeydown = e=>{
+    if (e.key==="Escape") hide();
+    if (e.key==="Enter" && !e.isComposing) {
+      if (!panel.hidden && index>=0) panel.children[index].click();
+      else { remember(); hide(); }
+    }
+    if (panel.hidden || !["ArrowDown","ArrowUp"].includes(e.key)) return;
+    e.preventDefault();
+    const n = panel.children.length;
+    index = (index+(e.key==="ArrowDown"?1:-1)+n)%n;
+    [...panel.children].forEach((btn,i)=>{btn.classList.toggle("current",i===index);btn.setAttribute("aria-selected",i===index);});
+    input.setAttribute("aria-activedescendant",panel.children[index].id);
+    panel.children[index].scrollIntoView({block:"nearest"});
+  };
+  document.addEventListener("pointerdown",e=>{if(!input.parentElement.contains(e.target)) hide();});
+  input.parentElement.onfocusout = e=>{if(!input.parentElement.contains(e.relatedTarget)) hide();};
+}
+
+function tierPrice(p,quantity) {
+  if (!Number.isSafeInteger(quantity) || quantity<p.moq || !/^[A-Z]{3}$/.test(p.currency)) return null;
+  const tier = p.tiers?.filter(x=>x.quantity<=quantity && x.price>0).at(-1);
+  return tier?.price ?? null;
+}
+
+function optionInput(p,value="") {
+  const select = document.createElement("select");
+  select.setAttribute("aria-label",label("specs"));
+  select.append(new Option(label("specs")+" —",""));
+  for (const item of p.options || []) select.append(new Option(item.name,item.name));
+  select.value = value;
+  select.hidden = !p.options?.length;
+  return select;
+}
+
+function productExtras(root,p) {
+  const actions = root.querySelector(".pd-actions");
+  const select = optionInput(p);
+  select.className = "variant";
+  select.onchange = ()=>{
+    const option = p.options.find(item=>item.name===select.value);
+    if (option) root.querySelectorAll(".pd-thumbs button")[option.image-1]?.click();
+  };
+  actions.prepend(select);
+  if (p.tiers?.length && SITE.showPrices && priced(p)) {
+    const tiers = document.createElement("div");
+    tiers.className = "tiers";
+    for (const item of p.tiers) {
+      const row = document.createElement("div");
+      row.textContent = "≥ "+item.quantity+" "+unitLabel(p.unit)+" · "+money(item.price,p.currency)+" / "+unitLabel(p.unit);
+      tiers.append(row);
+    }
+    const input = document.createElement("input");
+    input.type="number"; input.min=input.value=p.moq;
+    input.setAttribute("aria-label",t("form.qty","Quantity"));
+    const output = document.createElement("output");
+    input.oninput = ()=>{
+      const price = tierPrice(p,input.valueAsNumber);
+      output.textContent = price ? money(price,p.currency)+" / "+unitLabel(p.unit) : t("pd.quote","Request a quote");
+    };
+    input.oninput();
+    tiers.append(input,output);
+    actions.before(tiers);
+  }
+  const html = root.querySelector(".pd-html");
+  if (!html) return;
+  html.querySelectorAll("table").forEach(table=>{
+    const wrapper = document.createElement("div");
+    wrapper.className = "wide";
+    wrapper.tabIndex = 0;
+    table.before(wrapper);
+    wrapper.append(table);
+  });
+  for (const a of html.querySelectorAll("a[href]")) {
+    if (a.protocol==="https:" && /\.(mp4|webm)$/i.test(a.pathname)) {
+      const video = document.createElement("video");
+      video.controls=true; video.preload="none"; video.src=a.href;
+      a.after(video);
+    }
+  }
+  const more = document.createElement("button");
+  more.className = "btn btn-line";
+  more.textContent = label("more");
+  more.hidden = true;
+  html.after(more);
+  const check = ()=>{
+    if (html.scrollHeight>1250) {
+      html.classList.add("folded");
+      more.hidden=false;
+    }
+  };
+  html.addEventListener("load",check,true);
+  requestAnimationFrame(check);
+  more.onclick = ()=>{
+    html.removeEventListener("load",check,true);
+    html.classList.remove("folded");
+    more.remove();
+  };
+  html.onfocusin = ()=>{if(!more.hidden) more.click();};
+}
+
+function openBasket(update) {
+  const items = basket.map(row=>byId.get(row.id)).filter(Boolean);
+  const box = modal('<h2>'+label("basket")+' · '+basket.length+'/12</h2>',label("basket"),"comparison");
+  if (!basket.length) { box.append("—"); return; }
+  const reset = document.createElement("button");
+  reset.className="btn btn-line";
+  reset.textContent=label("clear");
+  reset.onclick=()=>{basket=[];save("draft:basket",null);save("lines:basket:retry",null);update();box.close();};
+  box.append(reset);
+  for (const row of basket.filter(x=>!byId.has(x.id))) {
+    const missing = document.createElement("button");
+    missing.className="chip";
+    missing.textContent=row.id+" · "+t("pd.missing","Unavailable")+" ×";
+    missing.onclick=()=>{basket=basket.filter(x=>x!==row);update();box.close();openBasket(update);};
+    box.append(missing);
+  }
+  if (!items.length) return;
+  box.insertAdjacentHTML("beforeend",inquiryPanel({title:items.map(x=>x.id).join(", ")}));
+  const form = box.querySelector("form");
+  form.dataset.draft="basket";
+  form.quoteProducts=items;
+  form.onReceived=()=>{ basket=basket.filter(x=>!items.some(p=>p.id===x.id));update();reset.remove(); };
+  bindInquiryForm(form,null);
+  box.oncancel=e=>{if(form.getAttribute("aria-busy")==="true") e.preventDefault();};
+}
+
+function inquiryFields(form,product) {
+  const products = form.quoteProducts || (product?[product]:[]);
+  const inBasket = form.dataset.draft==="basket";
+  const key = "lines:"+(form.dataset.draft || document.body.dataset.page+"-"+(product?.id || "general"));
+  const retryKey = key+":retry";
+  let retry = saved(retryKey,null);
+  const rows = inBasket ? basket : saved(key,[]);
+  const actions = form.querySelector(".form-actions");
+  actions.insertAdjacentHTML("beforebegin",'<label class="field">'+label("phone")+'<input type="tel" name="phone" maxlength="30" autocomplete="tel" placeholder="+…" pattern="[+]([0-9 ]|\\-){7,29}"></label>'+
+    '<label class="field">'+label("file")+' · PNG ≤512 KiB<input type="file" accept="image/png" name="reference"></label>');
+  const persist = ()=>save(inBasket?"basket":key,rows);
+  const lines = [];
+  for (const p of products) {
+    const row = rows.find(x=>x.id===p.id) || {id:p.id,quantity:Math.max(1,p.moq),option:"",note:""};
+    if (!rows.includes(row)) rows.push(row);
+    const group = document.createElement("div");
+    group.className="field full basket-row";
+    const title = document.createElement("strong");
+    title.textContent=p.title+" · MOQ "+p.moq+" "+unitLabel(p.unit);
+    const qty = document.createElement("input");
+    qty.type="number"; qty.min=Math.max(1,p.moq); qty.max=2147483647; qty.required=true; qty.defaultValue=String(Math.max(1,p.moq)); qty.value=row.quantity;
+    qty.setAttribute("aria-label",t("form.qty","Quantity"));
+    const option=optionInput(p,row.option);
+    if (row.option && option.value!==row.option) {
+      option.hidden=false;
+      const expired=new Option(row.option+" · "+label("unavailable")+" · "+label("choose"),"");
+      expired.disabled=true;
+      option.prepend(expired);
+      option.selectedIndex=0;
+      option.setCustomValidity(label("choose"));
+      option.addEventListener("change",()=>option.setCustomValidity(""));
+    }
+    const main = product && !form.quoteProducts && document.querySelector(".variant");
+    const estimate = main && document.querySelector(".tiers input");
+    if (estimate) {
+      estimate.value=qty.value;
+      estimate.oninput();
+      estimate.addEventListener("input",()=>{qty.value=estimate.value;qty.dispatchEvent(new Event("input",{bubbles:true}));});
+    }
+    if (main) {
+      main.value=option.value;
+      main.onchange?.();
+      main.addEventListener("change",()=>{option.value=main.value;option.dispatchEvent(new Event("change"));});
+    }
+    const note = document.createElement("input");
+    note.maxLength=300; note.value=row.note; note.placeholder=label("note");
+    note.setAttribute("aria-label",label("note"));
+    const sync = ()=>{
+      if (!option.validity.valid && option.selectedIndex!==0) option.setCustomValidity("");
+      if (main && main.value!==option.value) {main.value=option.value;main.onchange?.();}
+      if (estimate) {estimate.value=qty.value;estimate.oninput();}
+      Object.assign(row,{quantity:Number(qty.value),option:option.validity.valid?option.value:row.option,note:note.value});
+      persist();
+    };
+    group.oninput=group.onchange=sync;
+    group.append(title,option,qty,unitLabel(p.unit),note);
+    if (inBasket) {
+      const remove=document.createElement("button");
+      remove.type="button"; remove.textContent="×";remove.className="chip";
+      remove.setAttribute("aria-label",t("catalog.remove","Remove"));
+      remove.onclick=()=>{
+        basket=basket.filter(x=>x!==row);
+        save("basket",basket);
+        form.closest("dialog").close();
+        document.querySelector(".collection button:last-child").click();
+      };
+      group.append(remove);
+    }
+    form.querySelector(".pd-form-head, .field").after(group);
+    lines.push(()=>({id:p.id,option:option.value,quantity:Number(qty.value),unit:p.unit,note:note.value}));
+  }
+  if (lines.length) {
+    form.elements.quantity.closest(".field").hidden=true;
+    form.elements.quantity.disabled=true;
+    form.elements.quantity.value="";
+  }
+  const number=publicProfile?.contacts?.map(c=>normalizePublicContact(c).whatsapp.replace(/\D/g,"")).find(n=>/^[1-9]\d{6,14}$/.test(n));
+  if (number && lines.length) {
+    const link=document.createElement("a");
+    link.target="_blank"; link.rel="noopener noreferrer"; link.textContent="WhatsApp";
+    const refresh=()=>{link.href=whatsapp(number,lines.map(get=>get()));};
+    refresh();form.addEventListener("input",refresh);form.addEventListener("change",refresh);
+    actions.append(link);
+  }
+  return {
+    async prepare(body) {
+      body.phone=form.elements.phone.value.trim();
+      if (lines.length) {
+        body.lines=lines.map(get=>get());
+        body.quantity=body.lines.map(x=>x.quantity+" "+x.unit).join(", ");
+      }
+      const file=form.elements.reference.files[0];
+      if (file) {
+        if (file.type!=="image/png" || file.size>524288) throw Error("PNG ≤512 KiB");
+        body.image=await new Promise((resolve,reject)=>{
+          const reader=new FileReader();
+          reader.onload=()=>resolve(reader.result.split(",")[1]);
+          reader.onerror=()=>reject(Error(label("retry")));
+          reader.readAsDataURL(file);
+        });
+      }
+      const payload = JSON.stringify({...body,pageUrl:undefined});
+      if (crypto.subtle && crypto.randomUUID) {
+        const digest = new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(payload)));
+        const fingerprint = Array.from(digest).join(".");
+        if (retry?.fingerprint!==fingerprint) retry={fingerprint,id:crypto.randomUUID()};
+        body.requestId=retry.id;
+        save(retryKey,retry);
+      }
+    },
+    clear() {
+      retry=null;
+      save(retryKey,null);
+      save(key,null);
+      form.onReceived?.();
+    }
+  };
+}
+
+function whatsapp(number,lines) {
+  return "https://wa.me/"+number+"?text="+encodeURIComponent(lines.map(x=>
+    new URL("product.html?id="+encodeURIComponent(x.id),location.href).href+" "+x.option+" × "+x.quantity+" "+unitLabel(x.unit)).join("\n"));
+}
+
+function blocks(kind) {
+  const rows = (publicProfile?.blocks || []).filter(b=>b.kind===kind && !b.paused);
+  const lang = document.documentElement.lang;
+  return [...new Set(rows.map(b=>b.key))].map(key=>{
+    const group = rows.filter(b=>b.key===key);
+    return [lang,"","en"].map(l=>group.find(b=>b.lang===l)).find(Boolean);
+  }).filter(Boolean);
+}
+function block(kind,key) { return blocks(kind).find(b=>b.key===key); }
+
+async function operations() {
+  const featured = document.querySelector("[data-featured]");
+  featured.closest("section").id="featured";
+  document.querySelector('[data-i18n="popular.title"]').textContent=label("featured");
+  document.querySelector('[data-i18n="popular.eyebrow"]').textContent=t("nav.products","Products");
+  for (const id of publicProfile?.hidden || []) {
+    const section=document.getElementById(id);
+    if (section) section.hidden=true;
+    document.querySelectorAll('a[href="#'+id+'"]').forEach(a=>a.hidden=true);
+  }
+  for (const item of blocks("category").reverse()) {
+    const card=[...document.querySelectorAll("[data-category]")].find(c=>c.dataset.category===item.key);
+    if (!card) continue;
+    if (safeHttpUrl(item.image)) card.querySelector("img").src=item.image;
+    card.parentElement.prepend(card);
+  }
+  const slides = blocks("banner").filter(b=>safeHttpUrl(b.image));
+  if (slides.length) {
+    const area=document.querySelector(".hero-visual");
+    const media=matchMedia("(max-width:600px)");
+    const link=document.createElement("a");
+    const img=new Image();
+    img.className="hero-main"; img.referrerPolicy="no-referrer"; img.fetchPriority="high";
+    link.append(img);
+    const caption=document.createElement("div");
+    caption.className="caption";
+    const prev=document.createElement("button"), next=document.createElement("button");
+    area.replaceChildren(link,caption,prev,next);
+    let index=0, start;
+    const show=n=>{
+      index=(n+slides.length)%slides.length;
+      const b=slides[index];
+      img.alt=b.title;
+      delete img.dataset.failed;
+      img.dataset.fallback=b.image;
+      img.src=media.matches && safeHttpUrl(b.mobile) || b.image;
+      caption.textContent=[b.title,b.text].filter(Boolean).join(" · ");
+      caption.hidden=!caption.textContent;
+      if (safeHttpUrl(b.link)) link.href=b.link;
+      else link.removeAttribute("href");
+    };
+    prev.textContent="‹"; next.textContent="›";
+    prev.className="prev";next.className="next";
+    prev.setAttribute("aria-label",label("prev"));next.setAttribute("aria-label",label("next"));
+    prev.hidden=next.hidden=slides.length===1;
+    prev.onclick=()=>show(index-1); next.onclick=()=>show(index+1);
+    area.ontouchstart=e=>{start=e.touches[0].clientX;};
+    area.ontouchend=e=>{
+      const dx=e.changedTouches[0].clientX-start;
+      if (Math.abs(dx)>50) { if(e.cancelable)e.preventDefault(); show(index+(dx<0?1:-1)); }
+    };
+    media.onchange=()=>show(index);
+    show(0);
+  }
+  for (const [kind,id] of [["scenario","applications"],["factory","why"],["certificate","why"],["case","applications"],["faq","faq"]]) {
+    for (const b of blocks(kind)) {
+      const el=document.createElement(kind==="faq"?"details":"article");
+      const title=document.createElement(kind==="faq"?"summary":"h3");
+      title.textContent=b.title;
+      const text=document.createElement("p");
+      text.textContent=b.text;
+      el.append(title,text);
+      if (safeHttpUrl(b.image)) {
+        const img=new Image();img.loading="lazy";img.src=b.image;img.alt=b.title;
+        el.append(img);
+      }
+      if (safeHttpUrl(b.link)) {
+        const link=document.createElement("a");link.href=b.link;link.textContent=b.title||label("more");
+        el.append(link);
+      }
+      el.className="operation";
+      document.querySelector(kind==="faq"?".faq-panel":"#"+id+" .wrap").append(el);
+    }
+  }
+  const ids = blocks("product").map(b=>b.key).slice(0,8);
+  if (!ids.length || !summary || catalogError) return;
+  try {
+    const data=await fetchView("list",{limit:1,ids:ids.join(",")});
+    const items=ids.map(id=>data.extra.find(p=>p.id===id)).filter(Boolean);
+    items.forEach(p=>byId.set(p.id,p));
+    if(items.length) featured.innerHTML=items.map(cardHtml).join("");
+  } catch { /* Keep published category samples. */ }
+}
+
+function specName(name) {
+  return ({Material:label("material"),Color:label("color"),Size:label("size"),Thickness:t("pd.thickness","Thickness"),
+    Width:t("pd.width","Width"),"Pile height":t("pd.pile","Pile height"),Application:label("use"),"Fire protection":label("fire")})[name]
+    || (Object.hasOwn(shopLabels,name)?label(name):name);
+}
+
+function localProduct(p) {
+  const values = new Map((p.translations||[]).filter(t=>t.lang===document.documentElement.lang).map(t=>[t.field,t.value]));
+  if (!values.size) return p;
+  return {...p,title:values.get("Title")||p.title,translatedDescription:values.get("Description"),
+    specs:p.specs.map(([k,v])=>[k,values.get(k)||v])};
+}
+
+function metadata() {
+  const lang=document.documentElement.lang;
+  const page=document.body.dataset.page;
+  const url=new URL(location.href);
+  const id=url.searchParams.get("id");
+  const product=page==="product" ? byId.get(id) : null;
+  if (page==="product" && !product || catalogError) {
+    if (!document.querySelector('meta[name="robots"]')) document.head.insertAdjacentHTML("beforeend",'<meta name="robots" content="noindex">');
+    return;
+  }
+  url.search="";url.hash="";
+  if(page==="home") url.pathname=url.pathname.replace(/index\.html$/,"");
+  if(product) url.searchParams.set("id",id);
+  const linkFor=l=>{
+    const u=new URL(url);
+    if(l!=="en") u.searchParams.set("lang",l);
+    return u.href;
+  };
+  document.head.querySelectorAll('link[rel="canonical"],link[hreflang],meta[property^="og:"],script[type="application/ld+json"]').forEach(el=>el.remove());
+  const description=document.querySelector('meta[name="description"]').content;
+  const canonical=linkFor(lang);
+  const image=product?.images[0] || document.querySelector(".hero-main")?.src || new URL("assets/logo.png",url).href;
+  const add=(tag,attrs)=>{
+    const el=document.createElement(tag);
+    for(const [k,v] of Object.entries(attrs)) el.setAttribute(k,v);
+    document.head.append(el);
+    return el;
+  };
+  add("link",{rel:"canonical",href:canonical});
+  for(const {id:l} of SOFORD_LANGS) add("link",{rel:"alternate",hreflang:l,href:linkFor(l)});
+  for(const [key,content] of Object.entries({type:product?"product":"website",title:document.title,description,url:canonical,image}))
+    add("meta",{property:"og:"+key,content});
+  add("script",{type:"application/ld+json"}).textContent=JSON.stringify({"@context":"https://schema.org",
+    "@type":product?"Product":page==="home"?"WebSite":"CollectionPage",name:product?.title||document.title,description,url:canonical,image});
+}

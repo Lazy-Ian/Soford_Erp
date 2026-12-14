@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <!-- Local business data and credentials must never enter a release package. -->
+    <EmbeddedResource Include="../SofordWebsite/product.html" LogicalName="Website.Product.html" />
     <Content Remove="App_Data/**;.env;.env.*" />
     <None Remove="App_Data/**;.env;.env.*" />
   </ItemGroup>

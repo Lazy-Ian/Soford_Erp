@@ -3,10 +3,16 @@ using System.Security.Claims;
 using System.Text.RegularExpressions;
 
 /// <summary>Public company facts shown on the website. Edited in the ERP, stored as website-profile.json.</summary>
+public sealed record WebsiteBlock(string Kind, string Key, string Lang, string Title, string Text, string Image, string Mobile, string Link, bool Paused);
+
 public sealed class WebsiteProfile
 {
     public string Company { get; set; } = "";
     public string Address { get; set; } = "";
+    public List<WebsiteBlock> Blocks { get; set; } = [];
+    public List<string> Hidden { get; set; } = [];
+    public bool InboxBadge { get; set; } = true;
+    public string HeroImage { get; set; } = "";
     public string AlibabaStore { get; set; } = "";
     public long Revision { get; set; }
     public WebsiteTerms Terms { get; set; } = new();
@@ -37,6 +43,8 @@ public sealed class WebsiteProfile
     {
         Company = Company,
         Address = Address,
+        HeroImage = HeroImage,
+        Blocks = [.. Blocks], Hidden = [.. Hidden], InboxBadge = InboxBadge,
         AlibabaStore = AlibabaStore,
         Revision = Revision,
         Terms = Terms?.Copy() ?? new WebsiteTerms(),
@@ -133,6 +141,8 @@ public sealed class WebsiteProfileStore(AppPaths paths)
         if (stored is null) stored = WebsiteProfile.Default();
         stored.Terms ??= new WebsiteTerms();
         stored.Contacts ??= [];
+        stored.Hidden ??= [];
+        stored.Blocks ??= [];
         _cache = stored;
         return _cache;
     }
@@ -145,10 +155,17 @@ public static class WebsiteProfileEndpoints
 
     public static void MapWebsiteProfile(this WebApplication app, RouteGroupBuilder api)
     {
-        app.MapGet("/public/site", async (HttpContext http, WebsiteProfileStore store) =>
+        app.MapGet("/public/site", async (HttpContext http, WebsiteProfileStore store, WebsiteCatalog catalog) =>
         {
             http.Response.Headers.CacheControl = "no-cache";
-            return Results.Json(await store.GetAsync());
+            var data = await store.GetAsync();
+            data.Blocks.RemoveAll(b => b.Paused);
+            if (data.Blocks.Any(b=>b.Kind=="product"))
+            {
+                var ids = (await catalog.ListAsync()).Select(x=>x.Id).ToHashSet();
+                data.Blocks.RemoveAll(b => b.Kind == "product" && !ids.Contains(b.Key));
+            }
+            return Results.Json(data);
         }).AllowAnonymous().RequireCors(InquiryEndpoints.CorsPolicy);
 
         var profile = api.MapGroup("/website/profile").RequireAuthorization(ApiEndpoints.AdminPolicy);
@@ -168,9 +185,29 @@ public static class WebsiteProfileEndpoints
     /// <summary>Returns an error message, or null after the profile is trimmed and ready to store.</summary>
     public static string? Normalize(WebsiteProfile profile)
     {
+        if (profile.Hidden == null || profile.Hidden.Any(x=>x is not ("products" or "featured" or "applications" or "why" or "process" or "faq")))
+            return "无效的官网模块";
+        if (profile.Blocks == null || profile.Blocks.Count > 200) return "运营内容最多 200 条";
+        var keys = new HashSet<(string,string,string)>();
+        foreach (var b in profile.Blocks)
+        {
+            if (b == null || b.Kind is not ("banner" or "category" or "product" or "scenario" or "factory" or "certificate" or "case" or "faq")
+                || b.Lang is not ("" or "en" or "zh" or "es" or "pt" or "fr" or "de" or "ru" or "ar")
+                || !WebsiteCatalogProjection.ValidId(b.Key) || !keys.Add((b.Kind,b.Key,b.Lang))
+                || b.Title is null or { Length: > 200 } || b.Text is null or { Length: > 1600 }) return "请检查类型、唯一标识、语言和文案";
+            if (b.Kind == "category" && !WebsiteCatalogProjection.ValidCategory(b.Key)) return "分类标识无效";
+            if (b.Kind == "banner" && string.IsNullOrWhiteSpace(b.Image)) return "请提供桌面 Banner";
+            foreach (var link in new[]{b.Image,b.Mobile,b.Link})
+                if (link != "" && (link == null || link.Length > 1000 || !Uri.TryCreate(link,UriKind.Absolute,out var uri)
+                    || uri.Scheme != "https" || uri.UserInfo != "" || !link.StartsWith("https://",StringComparison.OrdinalIgnoreCase)))
+                    return "运营链接和图片必须是有效的 HTTPS 地址";
+        }
         if (profile.Contacts is null) return "请提供联系人列表";
         if (profile.Contacts.Count > MaxContacts) return $"联系人最多 {MaxContacts} 位";
 
+        profile.HeroImage = Clip(profile.HeroImage, 1000);
+        if (profile.HeroImage.Length > 0 && (!IsHttpUrl(profile.HeroImage) || !profile.HeroImage.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
+            return "官网主图需要使用 HTTPS 图片链接";
         profile.Company = Clip(profile.Company, 200);
         profile.Address = Clip(profile.Address, 300);
         profile.AlibabaStore = Clip(profile.AlibabaStore, 300);

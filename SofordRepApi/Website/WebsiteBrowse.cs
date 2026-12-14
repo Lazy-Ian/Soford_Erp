@@ -1,0 +1,116 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+/// <summary>Only published snapshots are passed to these public views.</summary>
+public static class WebsiteBrowse
+{
+    private static readonly Regex Units = new(@"(\d)\s+(mm|cm|m²|kg)(?!\w)", RegexOptions.Compiled);
+    private static readonly Regex Numbers = new(@"\d+(?:\.\d+)?", RegexOptions.Compiled);
+    private static string Normalize(string text) => Units.Replace(Regex.Replace(Units.Replace(text.ToLowerInvariant(), "$1$2").Trim(),
+        @"\b(turf|grass|rubbr|rubber|mats|tiles|millimeters?|millimetres?)\b", m => m.Value switch
+        {
+            "turf" => "grass", "rubbr" => "rubber", "mats" => "mat", "tiles" => "tile",
+            "grass" or "rubber" => m.Value, _ => "mm"
+        }), "$1$2");
+    private static string Spec(WebsiteProduct p, string name) => p.Specs.FirstOrDefault(row => row[0] == name)?[1] ?? "";
+
+    private static IEnumerable<decimal> Thickness(WebsiteProduct product)
+    {
+        var value = Spec(product, "Thickness");
+        if (value.Length == 0) value = Spec(product, "Pile height");
+        if (!value.Contains("mm", StringComparison.OrdinalIgnoreCase)) yield break;
+        foreach (Match m in Numbers.Matches(value))
+            if (decimal.TryParse(m.Value, CultureInfo.InvariantCulture, out var n) && n is > 0 and <= 80) yield return n;
+    }
+
+    public static IEnumerable<WebsiteProduct> Filter(IReadOnlyList<WebsiteProduct> items, IQueryCollection query)
+    {
+        var category = query["cat"].ToString();
+        var thick = query["thick"].ToString();
+        var terms = Normalize(query["q"].ToString()).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var fields = new[] { ("material","Material"), ("color","Color"), ("use","Application"), ("size","Size") }
+            .Select(x => (Name: x.Item2, Value: Normalize(query[x.Item1].ToString()))).Where(x => x.Value.Length > 0).ToArray();
+        var hasMoq = int.TryParse(query["moq"], out var moq);
+        var hasPrice = decimal.TryParse(query["price"], NumberStyles.Float, CultureInfo.InvariantCulture, out var price);
+        var hasMin = decimal.TryParse(query["min"], NumberStyles.Float, CultureInfo.InvariantCulture, out var min);
+        var basis = query["basis"].ToString();
+        if ((hasMoq || hasPrice || hasMin) && basis.Length == 0)
+            basis = items.GroupBy(p => p.Currency + "/" + p.Unit).MaxBy(g => g.Count())?.Key ?? "";
+        var hasCategory = WebsiteCatalogProjection.ValidCategory(category);
+        var filtered = items.Where(p =>
+        {
+            if (basis.Length > 0 && basis != p.Currency + "/" + p.Unit) return false;
+            if ((hasMin || hasPrice) && (p.PriceMin <= 0 || hasMin && p.PriceMin < min)) return false;
+            if (hasCategory && p.Category != category || hasMoq && p.Moq > moq || hasPrice && p.PriceMin > price) return false;
+            if (thick is "10" or "25" or "50" && !Thickness(p).Any(n => thick switch
+                { "10" => n <= 10, "25" => n is >= 15 and <= 25, _ => n is >= 30 and <= 50 })) return false;
+            if (fields.Any(f => !Normalize(Spec(p, f.Name)).Contains(f.Value))) return false;
+            if (terms.Length == 0) return true;
+            var haystack = Normalize(string.Join(" ", new[] { p.Title }.Concat(p.Translations.Where(t=>t.Field=="Title").Select(t=>t.Value)).Concat(p.Keywords).Concat(p.Specs.Select(x => x[1]))));
+            return terms.All(term => haystack.Contains(term, StringComparison.Ordinal));
+        });
+        return query["sort"].ToString() switch
+        {
+            "price-asc" => filtered.OrderBy(p => p.Currency).ThenBy(p => p.Unit).ThenBy(p => p.PriceMin),
+            "price-desc" => filtered.OrderBy(p => p.Currency).ThenBy(p => p.Unit).ThenByDescending(p => p.PriceMin),
+            "moq" => filtered.OrderBy(p => p.Unit).ThenBy(p => p.Moq),
+            _ => filtered
+        };
+    }
+
+    public static async Task<object> ViewAsync(WebsiteCatalog catalog, IQueryCollection query)
+    {
+        var snapshot = await catalog.ReadAsync();
+        var all = snapshot.Items;
+        var view = query["view"].ToString();
+        if (view == "suggest")
+            return new { suggestions = Filter(all, query).Select(p =>
+                p.Translations.FirstOrDefault(t=>t.Lang==query["lang"] && t.Field=="Title")?.Value ?? p.Title).Distinct().Take(5) };
+        if (view is not ("home" or "list" or "product")) return all;
+
+        var bases = all.GroupBy(p => p.Currency + "/" + p.Unit).OrderByDescending(g => g.Count()).Select(g => g.Key).ToArray();
+        var categories = all.GroupBy(p => p.Category).ToArray();
+        var groups = categories.Select(group =>
+        {
+            var primary = group.GroupBy(p => (p.Currency, p.Unit)).MaxBy(g => g.Count())!;
+            var thickness = group.SelectMany(Thickness).ToArray();
+            return new {
+                id = group.Key, count = group.Count(), first = new { images = group.First().Images.Take(1) },
+                primary.Key.Currency, primary.Key.Unit, price = primary.Min(p => p.PriceMin),
+                range = thickness.Length == 0 ? Array.Empty<decimal>() : new[] { thickness.Min(), thickness.Max() }
+            };
+        }).ToArray();
+        var id = query["id"].ToString();
+        var requested = all.FirstOrDefault(p => p.Id == id);
+        var ids = query["ids"].ToString().Split(',', StringSplitOptions.RemoveEmptyEntries).Take(48).ToHashSet();
+        if (view == "home") ids.Add(id);
+        var extra = all.Where(p => ids.Contains(p.Id)).ToArray();
+        string? description = null;
+        int total = all.Count;
+        WebsiteProduct[] items;
+        Dictionary<string,int>? counts = null;
+        if (view == "list")
+        {
+            var matches = Filter(all, query).ToArray();
+            total = matches.Length;
+            var other = new QueryCollection(query.Where(k => k.Key != "cat" && k.Key != "sort").ToDictionary());
+            var counted = WebsiteCatalogProjection.ValidCategory(query["cat"].ToString()) ? Filter(all, other) : matches;
+            counts = counted.GroupBy(p => p.Category).ToDictionary(g => g.Key, g => g.Count());
+            var offset = int.TryParse(query["offset"], out var start) ? Math.Max(0, start) : 0;
+            var limit = int.TryParse(query["limit"], out var size) ? Math.Clamp(size, 1, 5000) : 24;
+            items = matches.Skip(offset).Take(limit).ToArray();
+        }
+        else if (view == "product")
+        {
+            items = [];
+            if (requested is not null)
+            {
+                description = snapshot.Descriptions.GetValueOrDefault(id);
+                if (description is not null)
+                    items = [requested, .. all.Where(p => p.Category == requested.Category && p.Id != id).Take(3)];
+            }
+        }
+        else items = categories.SelectMany(g => g.Take(g.Key == "gym-tiles" ? 5 : 4)).ToArray();
+        return new { items, total, bases, counts, size = all.Count, groups, extra, description };
+    }
+}

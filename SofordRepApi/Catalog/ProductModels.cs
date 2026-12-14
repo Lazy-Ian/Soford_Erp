@@ -43,6 +43,9 @@ public sealed class ProductRecord
     public string ModelNumber { get; set; } = "";
     public string Language { get; set; } = "en_US";
 
+    public string WebsiteTranslations { get; set; } = "";
+    public string WebsiteOptions { get; set; } = "";
+    public string WebsiteCategory { get; set; } = "";
     public string CategoryId { get; set; } = "";
     public string CategoryName { get; set; } = "";
     public string CategoryPath { get; set; } = "";
@@ -114,7 +117,7 @@ public sealed class ProductRecord
     internal string? WebsiteIdForList { get; set; }
     public string? WebsitePublicId => WebsiteIdForList ?? WebsitePublication?.Product.Id;
     public bool HasWebsiteChanges => WebsiteChangesForList ?? (WebsitePublication is not null && WebsiteSourceHash != WebsiteContentHash());
-    public string WebsiteContentHash() => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(ContentSignature())));
+    public string WebsiteContentHash() => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(ContentSignature() + WebsiteCategory + (WebsiteOptions.Length == 0 ? "" : "|"+WebsiteOptions) + (WebsiteTranslations.Length == 0 ? "" : "|translations:"+WebsiteTranslations))));
 
     public List<QualityIssue> QualityIssues { get; set; } = [];
 
@@ -179,6 +182,10 @@ public sealed class ProductRecord
         BrandName = Clean(draft.BrandName);
         ModelNumber = Clean(draft.ModelNumber);
         Language = string.IsNullOrWhiteSpace(draft.Language) ? "en_US" : draft.Language.Trim();
+        if (draft.WebsiteTranslations is not null) WebsiteTranslations = draft.WebsiteTranslations.Trim();
+        if (draft.WebsiteOptions is not null) WebsiteOptions = draft.WebsiteOptions.Trim();
+        if (draft.WebsiteCategory is not null)
+            WebsiteCategory = WebsiteCatalogProjection.ValidCategory(draft.WebsiteCategory) ? draft.WebsiteCategory : "";
         CategoryId = Clean(draft.CategoryId);
         CategoryName = Clean(draft.CategoryName);
         CategoryPath = Clean(draft.CategoryPath);
@@ -334,7 +341,8 @@ public sealed record ProductDraft(
     decimal? HeightCm,
     string[]? Images,
     bool AiOptimize,
-    DateTimeOffset? ExpectedUpdatedAt = null);
+    DateTimeOffset? ExpectedUpdatedAt = null,
+    string? WebsiteCategory = null, string? WebsiteOptions = null, string? WebsiteTranslations = null);
 
 /// <summary>Reads both the current names and the previous release's (Draft/Ready/Published) without failing.</summary>
 public sealed class PublishStateConverter : JsonConverter<PublishState>

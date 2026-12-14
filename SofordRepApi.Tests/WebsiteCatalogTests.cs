@@ -81,6 +81,27 @@ public class WebsiteCatalogProjectionTests
         Assert.Equal("EVA Tatami", Assert.Single(eva).Title);
     }
 
+    [Fact]
+    public void Browse_RespectsUnitsAndDisplayedThicknessRanges()
+    {
+        var products = new[] { 10, 12, 15, 20, 25, 28, 30, 50, 60 }.Select(n => new WebsiteProduct(
+            n.ToString(), "Gym tile", "gym-tiles", ["https://example.org/a.jpg"], n, n, "USD", "Piece",
+            10, 7, [], [["Thickness", n + " mm"], ["Material", "EPDM"]])).ToArray();
+        string[] Search(string query)
+        {
+            var context = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+            context.Request.QueryString = new Microsoft.AspNetCore.Http.QueryString("?" + query);
+            return WebsiteBrowse.Filter(products, context.Request.Query).Select(p => p.Id).ToArray();
+        }
+        Assert.Equal(new[] { "10" }, Search("thick=10"));
+        Assert.Equal(new[] { "15", "20", "25" }, Search("thick=25"));
+        Assert.Equal(new[] { "30", "50" }, Search("thick=50"));
+        Assert.Equal(new[] { "20" }, Search("q=20mm"));
+        Assert.Equal(Search("q=20mm"), Search("q=20%20MM"));
+        Assert.Equal(new[] { "20", "15" }, Search("thick=25&price=20&material=epdm&sort=price-desc"));
+        Assert.Empty(Search("moq=5"));
+    }
+
     private static ProductRecord Online(string title, string remoteId) => new()
     {
         Title = title,
@@ -126,6 +147,14 @@ public class WebsiteCatalogEndpointTests(ErpFactory factory) : IClassFixture<Erp
         var item = Assert.Single(list.EnumerateArray(), x => x.GetProperty("id").GetString() == "1600123456789");
         Assert.Equal("Gym Rubber Tile", item.GetProperty("title").GetString());
 
+        var page = await anonymous.GetFromJsonAsync<JsonElement>("/public/products?view=list&q=gym%20rubber&limit=1");
+        Assert.Single(page.GetProperty("items").EnumerateArray());
+        Assert.True(page.GetProperty("total").GetInt32() >= 1);
+        var home = await anonymous.GetFromJsonAsync<JsonElement>("/public/products?view=home");
+        Assert.NotEmpty(home.GetProperty("groups").EnumerateArray());
+        var full = await anonymous.GetFromJsonAsync<JsonElement>("/public/products?view=product&id=1600123456789");
+        Assert.Equal("1600123456789", full.GetProperty("items")[0].GetProperty("id").GetString());
+        Assert.Contains("Hello", full.GetProperty("description").GetString());
         var detail = await factory.CreateClient().GetFromJsonAsync<JsonElement>("/public/products/1600123456789");
         Assert.Contains("Hello", detail.GetProperty("description").GetString());
         Assert.DoesNotContain("script", detail.GetProperty("description").GetString(), StringComparison.OrdinalIgnoreCase);

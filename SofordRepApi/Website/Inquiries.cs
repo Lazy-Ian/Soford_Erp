@@ -28,13 +28,24 @@ public sealed class Inquiry
     public string? HandledBy { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }
 
-    public Inquiry Copy() => (Inquiry)MemberwiseClone();
+    public InquiryLine[] Lines { get; set; } = [];
+    public Guid? RequestId { get; set; }
+    public bool HasImage { get; set; }
+    public string Number => "SF-" + Id.ToString("N")[..12].ToUpperInvariant();
+
+    public Inquiry Copy()
+    {
+        var copy = (Inquiry)MemberwiseClone();
+        copy.Lines = [.. Lines];
+        return copy;
+    }
 }
 
 /// <summary>`Website` is a honeypot: hidden on the form, so only bots fill it in.</summary>
+public sealed record InquiryLine(string Id, int Quantity, string Unit, string Option = "", string Note = "", string Title = "");
 public sealed record InquiryRequest(
     string? Name, string? Email, string? Company, string? Country, string? Phone,
-    string? Product, string? ProductId, string? Quantity, string? Message, string? PageUrl, string? Website);
+    string? Product, string? ProductId, string? Quantity, string? Message, string? PageUrl, string? Website, InquiryLine[]? Lines = null, Guid? RequestId = null, byte[]? Image = null);
 
 public sealed record InquiryUpdateRequest(InquiryStatus? Status, string? Note, DateTimeOffset? ExpectedUpdatedAt = null);
 public sealed record InquiryPage(List<Inquiry> Items, int Total, int Page, int PageSize, Dictionary<InquiryStatus, int> Counts);
@@ -47,7 +58,20 @@ public sealed class InquiryStore(AppPaths paths)
     private readonly SemaphoreSlim _lock = new(1, 1);
     private List<Inquiry>? _cache;
 
-    public async Task AddAsync(Inquiry inquiry)
+    private string ImagePath(Guid id) => paths.File($"inquiry-{id:N}.png");
+
+    public async Task<IResult> AttachmentAsync(Guid id)
+    {
+        await _lock.WaitAsync();
+        try
+        {
+            if (!(await ReadAsync()).Any(x => x.Id == id && x.HasImage) || !File.Exists(ImagePath(id))) return Results.NotFound();
+            return Results.File(await File.ReadAllBytesAsync(ImagePath(id)), "application/octet-stream", "reference.png");
+        }
+        finally { _lock.Release(); }
+    }
+
+    public async Task<Inquiry> AddAsync(Inquiry inquiry, byte[]? image = null)
     {
         await _lock.WaitAsync();
         try
@@ -55,12 +79,27 @@ public sealed class InquiryStore(AppPaths paths)
             var all = await ReadAsync();
             try
             {
+                if (inquiry.RequestId.HasValue && all.FirstOrDefault(x => x.RequestId == inquiry.RequestId) is { } prior)
+                {
+                    if (prior.Email != inquiry.Email || prior.Message != inquiry.Message || prior.Name != inquiry.Name ||
+                        prior.ProductId != inquiry.ProductId || prior.Quantity != inquiry.Quantity || prior.Product != inquiry.Product ||
+                        prior.Phone != inquiry.Phone || prior.Country != inquiry.Country || prior.Company != inquiry.Company ||
+                        !prior.Lines.SequenceEqual(inquiry.Lines) || prior.HasImage != inquiry.HasImage ||
+                        image != null && !(await File.ReadAllBytesAsync(ImagePath(prior.Id))).SequenceEqual(image))
+                        throw new WebsiteConcurrencyException();
+                    return prior.Copy();
+                }
+                if (image != null) await File.WriteAllBytesAsync(ImagePath(inquiry.Id), image);
+                var expired = all.Count >= MaxEntries ? all.First() : null;
                 all.Add(inquiry.Copy());
                 if (all.Count > MaxEntries) all.RemoveRange(0, all.Count - MaxEntries);
                 await JsonFile.WriteAtomicAsync(_file, all);
+                if (expired?.HasImage == true) DeleteImage(expired.Id);
+                return inquiry.Copy();
             }
             catch
             {
+                if (image != null) DeleteImage(inquiry.Id);
                 _cache = null;
                 throw;
             }
@@ -107,7 +146,7 @@ public sealed class InquiryStore(AppPaths paths)
             var key = query?.Trim() ?? "";
             var matches = all.AsEnumerable().Reverse()
                 .Where(x => status is null || x.Status == status)
-                .Where(x => key.Length == 0 || new[] { x.Name, x.Email, x.Company, x.Country, x.Phone, x.Product, x.ProductId, x.Quantity, x.Message, x.Note }
+                .Where(x => key.Length == 0 || new[] { x.Number, x.Name, x.Email, x.Company, x.Country, x.Phone, x.Product, x.ProductId, x.Quantity, x.Message, x.Note }
                     .Any(v => v.Contains(key, StringComparison.OrdinalIgnoreCase))).ToList();
             pageSize = Math.Clamp(pageSize, 1, 100);
             page = Math.Clamp(page, 1, Math.Max(1, (int)Math.Ceiling(matches.Count / (double)pageSize)));
@@ -147,6 +186,13 @@ public sealed class InquiryStore(AppPaths paths)
         }
     }
 
+    private void DeleteImage(Guid id)
+    {
+        try { File.Delete(ImagePath(id)); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
     private async Task<List<Inquiry>> ReadAsync() => _cache ??= await JsonFile.ReadAsync<List<Inquiry>>(_file) ?? [];
 }
 
@@ -183,6 +229,7 @@ public static class InquiryEndpoints
         app.MapPost("/public/inquiries", SubmitAsync)
             .AllowAnonymous()
             .RequireCors(CorsPolicy)
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(800000))
             .RequireRateLimiting(RateLimitPolicy);
 
         // Inquiries are sales leads, so every signed-in user (admins and operators) handles them.
@@ -200,7 +247,8 @@ public static class InquiryEndpoints
             if (q?.Length > 200) return ApiEndpoints.Problem("搜索内容最多 200 个字符");
             return Results.Ok(await store.SearchAsync(page, pageSize, filter, q));
         });
-        inquiries.MapGet("/summary", async (InquiryStore store) => Results.Ok(new { New = await store.CountNewAsync() }));
+        inquiries.MapGet("/{id:guid}/image", (Guid id, InquiryStore store) => store.AttachmentAsync(id));
+        inquiries.MapGet("/summary", async (InquiryStore store, WebsiteProfileStore profiles) => Results.Ok(new { New = await store.CountNewAsync(), Badge = (await profiles.GetAsync()).InboxBadge }));
         inquiries.MapPut("/{id:guid}", async (Guid id, InquiryUpdateRequest request, InquiryStore store, TimeProvider time, ClaimsPrincipal principal, AccessService access, AuditLog audit) =>
         {
             if (request.Status is { } requestedStatus && !Enum.IsDefined(requestedStatus))
@@ -239,9 +287,27 @@ public static class InquiryEndpoints
 
         if (Validate(request) is { } error) return ApiEndpoints.Problem("Please check the form", error);
 
+        var lines = request.Lines ?? [];
+        if (lines.Length > 12 || lines.Any(x => x == null || !WebsiteCatalogProjection.ValidId(x.Id) || x.Option == null || x.Note == null || x.Note.Length > 300)
+            || lines.DistinctBy(x=>x.Id).Count() != lines.Length)
+            return ApiEndpoints.Problem("Invalid quote list");
+        if (lines.Length > 0)
+        {
+            var items = await http.RequestServices.GetRequiredService<WebsiteCatalog>().ListAsync();
+            for (var i = 0; i < lines.Length; i++)
+            {
+                var line = lines[i];
+                var product = items.FirstOrDefault(p => p.Id == line.Id);
+                if (product == null || product.Unit != line.Unit || line.Quantity < Math.Max(1,product.Moq) ||
+                    line.Option.Length > 0 && !product.Options.Any(x => x.Name == line.Option))
+                    return ApiEndpoints.Problem("Please review product, unit, option and minimum quantity.");
+                lines[i] = line with { Title = product.Title };
+            }
+        }
         var inquiry = new Inquiry
         {
             Id = Guid.NewGuid(),
+            Lines = lines, RequestId = request.RequestId, HasImage = request.Image != null,
             CreatedAt = time.GetUtcNow(),
             Name = Clip(request.Name, 100),
             Email = Clip(request.Email, 200),
@@ -249,26 +315,33 @@ public static class InquiryEndpoints
             Country = Clip(request.Country, 100),
             Phone = Clip(request.Phone, 50),
             Product = Clip(request.Product, 300),
-            ProductId = Clip(request.ProductId, 50),
+            ProductId = Clip(request.ProductId, 80),
             Quantity = Clip(request.Quantity, 100),
             Message = Clip(request.Message, 5000),
             PageUrl = Clip(request.PageUrl, 500),
             SourceIp = http.Connection.RemoteIpAddress?.ToString() ?? "",
             UserAgent = Clip(http.Request.Headers.UserAgent.ToString(), 300),
         };
-        await store.AddAsync(inquiry);
-        logs.CreateLogger("Inquiries").LogInformation("New website inquiry {Id} from {Email}", inquiry.Id, inquiry.Email);
-        return Results.Ok(new { Received = true });
+        try { inquiry = await store.AddAsync(inquiry, request.Image); }
+        catch (WebsiteConcurrencyException) { return ApiEndpoints.Problem("Request already used", status:409); }
+        logs.CreateLogger("Inquiries").LogInformation("Website inquiry {Id}", inquiry.Id);
+        return Results.Ok(new { Received = true, inquiry.Number });
     }
 
     private static string? Validate(InquiryRequest r)
     {
         if (string.IsNullOrWhiteSpace(r.Name)) return "Please enter your name.";
-        if (string.IsNullOrWhiteSpace(r.Email) || r.Email.Length > 200 || !MailAddress.TryCreate(r.Email.Trim(), out var mail) || !mail.Host.Contains('.'))
+        if (string.IsNullOrWhiteSpace(r.Email) || r.Email.Length > 200 || !MailAddress.TryCreate(r.Email.Trim(), out var mail) || !mail.Host.Contains('.') || mail.Address != r.Email.Trim() || mail.Host.EndsWith('.'))
         {
             return "Please enter a valid email address.";
         }
 
+        if (!string.IsNullOrWhiteSpace(r.Phone) && !System.Text.RegularExpressions.Regex.IsMatch(
+            r.Phone.Replace(" ","").Replace("-",""), @"^\+[1-9][0-9]{6,14}$")) return "Use an international number with + and country code.";
+        if (r.Image is { } image && (image.Length is < 45 or > 524288 ||
+            !image.AsSpan(0,8).SequenceEqual(new byte[]{137,80,78,71,13,10,26,10}) ||
+            !image.AsSpan(12,4).SequenceEqual("IHDR"u8) || !image.AsSpan(image.Length-8,4).SequenceEqual("IEND"u8)))
+            return "PNG only, up to 512 KiB.";
         if (string.IsNullOrWhiteSpace(r.Message) || r.Message.Trim().Length < 10) return "Please tell us a little more about what you need (at least 10 characters).";
         if (r.Message.Length > 5000) return "The message is too long (5,000 characters at most).";
         return null;
