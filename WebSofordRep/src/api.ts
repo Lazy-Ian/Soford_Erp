@@ -214,6 +214,7 @@ export type ListingSuggestion = { title: string; keywords: string[]; notes: stri
 export type Features = { aiSuggestions: boolean }
 export type InquiryStatus = 'New' | 'Replied' | 'Closed' | 'Spam'
 export type Inquiry = {
+  intent?: string
   number?: string
   hasImage?: boolean
   lines?: { id:string; title:string; option:string; quantity:number; unit:string; note:string }[]

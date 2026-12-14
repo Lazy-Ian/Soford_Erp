@@ -145,6 +145,7 @@ function InquiryDialog({ inquiry, onClose, onSaved }: { inquiry: Inquiry; onClos
     ['电话', inquiry.phone],
     ['产品', inquiry.product],
     ['官网商品 ID', inquiry.productId],
+    ['意图', inquiry.intent === 'sample' ? '咨询样品政策' : inquiry.intent === 'quote' ? '商品报价' : inquiry.intent === 'general' ? '其他咨询' : '历史留言'],
     ['编号', inquiry.number ?? inquiry.id],
     ['数量', inquiry.quantity],
     ['来源页面', inquiry.pageUrl],
@@ -168,7 +169,7 @@ function InquiryDialog({ inquiry, onClose, onSaved }: { inquiry: Inquiry; onClos
           </tbody>
         </table>
       </div>
-      {inquiry.lines?.map(line => <p key={line.id}>{line.id} · {line.title} · {line.option} · {line.quantity} {line.unit} · {line.note}</p>)}
+      {inquiry.lines?.map(line => <p key={line.id}>{line.id} · {line.title} · {line.option} · {inquiry.intent === 'sample' ? '样品咨询' : line.quantity} {line.unit} · {line.note}</p>)}
       {inquiry.hasImage && <a href={apiUrl('/api/inquiries/' + inquiry.id + '/image')} download>下载参考图 PNG</a>}
       <p className="inquiry-message">{inquiry.message}</p>
       <div className="form-grid">

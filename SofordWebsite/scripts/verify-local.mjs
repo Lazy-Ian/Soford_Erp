@@ -51,6 +51,40 @@ try {
       }
     }
   }
+  for (const width of [320,390,844]) {
+    await page.setViewportSize({width,height:width===844?390:720});
+    await page.goto(new URL("products.html?lang=en",base).href);
+    const open=page.locator(".filter-open");
+    await open.waitFor();
+    const height=(await open.boundingBox()).height;
+    const input=page.locator("[data-search]");
+    await input.fill("rubber");
+    await page.waitForSelector("#term-0");
+    assert.ok(Math.abs((await open.boundingBox()).height-height)<=2);
+    await input.press("Escape");
+    assert.equal(await input.inputValue(),"rubber");
+    await open.click();
+    const done=page.locator("dialog .filter-done");
+    await done.waitFor();
+    const panel=await page.locator("dialog .filter-panel").boundingBox();
+    assert.ok(panel.y+panel.height <= (await done.boundingBox()).y+1);
+    for (const selector of ["dialog .dismiss","dialog .filter-done"]) {
+      assert.ok(await page.locator(selector).evaluate(el=>{
+        const r=el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+      }),selector+" "+width);
+    }
+    await done.click();
+  }
+  await page.goto(new URL(pages[2],base).href);
+  await page.waitForSelector(".pd-nav");
+  for (const width of [390,1366]) {
+    await page.setViewportSize({width,height:844});
+    for (const link of await page.locator(".pd-nav a").all()) {
+      await link.click();
+      await page.waitForFunction(hash=>document.querySelector(".pd-nav .current")?.hash===hash,await link.getAttribute("href"));
+    }
+  }
   assert.deepEqual(errors,[]);
   console.log(count+" layouts passed");
 } finally {

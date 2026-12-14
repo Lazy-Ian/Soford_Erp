@@ -6,6 +6,33 @@ public static class WebsiteBrowse
 {
     private static readonly Regex Units = new(@"(\d)\s+(mm|cm|m²|kg)(?!\w)", RegexOptions.Compiled);
     private static readonly Regex Numbers = new(@"\d+(?:\.\d+)?", RegexOptions.Compiled);
+    // Canonical catalog terms, in en/zh/es/pt/fr/de/ru/ar order.
+    private static readonly string[][] SearchTerms =
+    [
+        ["rubber","橡胶","caucho","borracha","caoutchouc","gummi","резина","مطاط"],
+        ["grass","草坪","césped","grama","gazon","rasen","трава","عشب"],
+        ["floor","地板","suelo","piso","sol","boden","пол","أرضية"],
+        ["mat","垫子","esterilla","tapete","tapis","matte","коврик","حصيرة"],
+        ["tile","地砖","baldosa","placa","dalle","fliese","плитка","بلاط"],
+        ["roll","卷材","rollo","rolo","rouleau","rolle","рулон","لفة"],
+        ["gym","健身房","gimnasio","academia","gymnase","fitnessstudio","спортзал","نادي"],
+        ["black","黑色","negro","preto","noir","schwarz","черный","أسود"],
+        ["blue","蓝色","azul","azul","bleu","blau","синий","أزرق"],
+        ["green","绿色","verde","verde","vert","grün","зеленый","أخضر"],
+        ["mm","毫米","milímetros","milímetros","millimètres","millimeter","мм","مم"]
+    ];
+    private static readonly Dictionary<string,string> Aliases = SearchTerms
+        .SelectMany(row=>row.Select(term=>(term,canonical:row[0]))).Distinct().ToDictionary(x=>x.term,x=>x.canonical);
+
+    public static IEnumerable<string[]> Vocabulary => SearchTerms.Select(row=>row.ToArray());
+
+    public static string SearchQuery(string value)
+    {
+        var text = value.ToLowerInvariant().Replace("人造草坪","grass").Replace("人造草","grass").Replace("橡胶地垫","rubber mat")
+            .Replace("地垫","mat").Replace("goma","rubber").Replace("橡胶"," rubber ").Replace("毫米","mm");
+        return Normalize(Regex.Replace(text, @"[\p{L}]+", m=>Aliases.GetValueOrDefault(m.Value,m.Value)));
+    }
+
     private static string Normalize(string text) => Units.Replace(Regex.Replace(Units.Replace(text.ToLowerInvariant(), "$1$2").Trim(),
         @"\b(turf|grass|rubbr|rubber|mats|tiles|millimeters?|millimetres?)\b", m => m.Value switch
         {
@@ -27,9 +54,9 @@ public static class WebsiteBrowse
     {
         var category = query["cat"].ToString();
         var thick = query["thick"].ToString();
-        var terms = Normalize(query["q"].ToString()).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var terms = SearchQuery(query["q"].ToString()).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         var fields = new[] { ("material","Material"), ("color","Color"), ("use","Application"), ("size","Size") }
-            .Select(x => (Name: x.Item2, Value: Normalize(query[x.Item1].ToString()))).Where(x => x.Value.Length > 0).ToArray();
+            .Select(x => (Name: x.Item2, Value: SearchQuery(query[x.Item1].ToString()))).Where(x => x.Value.Length > 0).ToArray();
         var hasMoq = int.TryParse(query["moq"], out var moq);
         var hasPrice = decimal.TryParse(query["price"], NumberStyles.Float, CultureInfo.InvariantCulture, out var price);
         var hasMin = decimal.TryParse(query["min"], NumberStyles.Float, CultureInfo.InvariantCulture, out var min);

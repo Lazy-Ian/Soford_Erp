@@ -207,12 +207,12 @@ function cardHtml(p) {
   return `
     <article class="card" data-id="${escapeHtml(p.id)}">
       <a class="card-open" href="product.html?id=${encodeURIComponent(p.id)}">
-        <div class="card-img"><img width="480" height="360" src="${escapeHtml(p.images[0])}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></div>
+        <div class="card-img"><img width="480" height="360" data-fallback="${escapeHtml(p.images[0])}" src="${escapeHtml(typeof thumbUrl==="function"?thumbUrl(p.images[0],350):p.images[0])}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></div>
         <div class="card-body">
           <span class="card-tag">${escapeHtml(bits.join(" · "))}</span>
-          <h3>${escapeHtml(shortTitle(p.title))}</h3>
+          <h3 dir="auto">${escapeHtml(shortTitle(p.title))}</h3>
           <div class="card-meta">
-            ${SITE.showPrices && priced(p) ? `<span class="price">${escapeHtml(priceText(p))} <small>/ ${escapeHtml(unitLabel(p.unit))}</small></span>` : ""}
+            ${SITE.showPrices && priced(p) ? `<span class="price" dir="ltr">${escapeHtml(priceText(p))} <small>/ ${escapeHtml(unitLabel(p.unit))}</small></span>` : ""}
             <span>${escapeHtml(tf("card.moq", "MOQ {n} {unit}", { n: localNumber(p.moq), unit: unitLabel(p.unit) }))}</span>
           </div>
         </div>
@@ -482,8 +482,6 @@ async function renderProduct() {
   }).join("");
   const highlights = highlightCells(p);
   const related = inCategory(p.category).filter((item) => item.id !== p.id).slice(0, 3);
-  const quoteMsg = tf("form.quoteMsg", "Hello, I am interested in \"{title}\". Please quote for ___ {unit}, delivered to ___.", { title: p.title, unit: unitLabel(p.unit) });
-  const sampleMsg = tf("form.sampleMsg", "Hello, I would like to request a sample of \"{title}\". Please let me know the cost and shipping time.", { title: p.title });
   root.innerHTML = `
     <div class="pd">
       <div class="pd-gallery">
@@ -496,17 +494,17 @@ async function renderProduct() {
           ${p.images
             .map(
               (src, i) =>
-                `<button type="button" data-src="${escapeHtml(src)}"${i === 0 ? ' aria-current="true"' : ""}><img src="${escapeHtml(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></button>`,
+                `<button type="button" data-src="${escapeHtml(src)}"${i === 0 ? ' aria-current="true"' : ""}><img data-fallback="${escapeHtml(src)}" src="${escapeHtml(thumbUrl(src,100))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></button>`,
             )
             .join("")}
         </div>
       </div>
       <div class="pd-info">
         <span class="eyebrow">${escapeHtml(catName(cat))}</span>
-        <h1>${escapeHtml(p.title)}</h1>
+        <h1 dir="auto">${escapeHtml(p.title)}</h1>
         ${highlights ? `<div class="pd-highlight">${highlights}</div>` : ""}
         <div class="pd-buy">
-          ${SITE.showPrices && priced(p) ? `<div><small data-price-label>${escapeHtml(publicProfile?.terms?.tradeTerms ? label("price") : t("pd.fob", "FOB price"))}</small><b>${escapeHtml(priceText(p))}</b><small>${escapeHtml(tf("pd.per", "per {unit}", { unit: unitLabel(p.unit) }))}</small></div>` : ""}
+          ${SITE.showPrices && priced(p) ? `<div><small data-price-label>${escapeHtml(publicProfile?.terms?.tradeTerms ? label("price") : t("pd.fob", "FOB price"))}</small><b dir="ltr">${escapeHtml(priceText(p))}</b><small>${escapeHtml(tf("pd.per", "per {unit}", { unit: unitLabel(p.unit) }))}</small></div>` : ""}
           <div><small>${escapeHtml(t("pd.min", "Minimum order"))}</small><b>${localNumber(p.moq)}</b><small>${escapeHtml(unitLabel(p.unit))}</small></div>
           <div><small>${escapeHtml(t("pd.lead", "Lead time"))}</small><b>${escapeHtml(leadTimeText(p))}</b>${p.leadTimeDays > 0 ? `<small>${escapeHtml(t("pd.days", "days"))}</small>` : ""}</div>
         </div>
@@ -531,24 +529,11 @@ async function renderProduct() {
   const relatedSection = root.querySelector(".pd-related");
   if (relatedSection) root.append(relatedSection);
   const form = root.querySelector("[data-pd-form]");
-  root.querySelector("[data-pd-sample]").addEventListener("click", () => {
+  root.querySelector("[data-pd-sample]").onclick = () => quickInquiry([p],true);
+  document.querySelectorAll('a[href="#inquiry"]').forEach(a=>a.addEventListener("click",()=>{
     form.classList.remove("is-sent");
-    const message = form.elements.message;
-    if (!message.value.trim() || message.value === quoteMsg) message.value = sampleMsg;
-    form.dataset.intent = "sample";
-    root.querySelector(".pd-form-head h3").textContent = t("pd.sample", "Ask for a sample");
-    form.elements.message.dispatchEvent(new Event("input",{bubbles:true}));
-    form.elements.name.focus();
-  });
-  document.querySelectorAll('a[href="#inquiry"]').forEach(link => link.addEventListener("click", () => {
-    form.classList.remove("is-sent");
-    if (!form.elements.message.value.trim()) form.elements.message.value = quoteMsg;
-    if (form.elements.message.value === sampleMsg) form.elements.message.value = quoteMsg;
-    form.dataset.intent = "quote";
-    form.elements.message.dispatchEvent(new Event("input",{bubbles:true}));
-    root.querySelector(".pd-form-head h3").textContent = t("pd.quote", "Request a quote");
+    root.querySelector("#inquiry").scrollIntoView({block:"start"});
   }));
-  form.elements.message.value = quoteMsg;
   bindInquiryForm(form, p);
 }
 
@@ -683,7 +668,7 @@ function applySiteFields() {
 }
 
 function applyTerms(terms) {
-  if (!terms || typeof terms !== "object") return;
+  if (!terms || typeof terms !== "object") terms={};
   const set = (key, text) => {
     const value = String(text || "").trim();
     if (!value) return;
@@ -696,9 +681,9 @@ function applyTerms(terms) {
   set("sample", terms.sample);
   set("warranty", terms.warranty);
   set("payment", terms.payment);
-  set("leadTime", terms.leadTime);
+  set("leadTime", terms.leadTime || t("pd.confirmLead","Please confirm"));
   set("tradeTerms", terms.tradeTerms);
-  const lead = String(terms.leadTime || "").trim();
+  const lead = [String(terms.leadTime || "").trim(),label("timing")].filter(Boolean).join(" · ");
   const trade = String(terms.tradeTerms || "").trim();
   if (lead || trade) set("lead", [lead, trade].filter(Boolean).join(" "));
   const replaceCopy = (key, value) => {
@@ -732,13 +717,14 @@ function applyProfile(profile) {
   const dock = document.querySelector("body[data-page=product] .dock");
   if (dock && document.querySelector(".pd")) {
     dock.querySelector(".chat-link")?.remove();
-    const number = profile.contacts?.map(c => normalizePublicContact(c).whatsapp.replace(/\D/g,"")).find(n => /^\d{7,15}$/.test(n));
-    if (number) {
-      const p = byId.get(new URLSearchParams(location.search).get("id"));
-      const link = document.createElement("a");
-      link.className="chat-link";link.textContent="WhatsApp";link.target="_blank";link.rel="noopener";
-      const refresh=()=>{link.href=whatsapp(number,[{id:p.id,unit:p.unit,quantity:document.querySelector(".basket-row input")?.value||p.moq,option:document.querySelector(".variant")?.value||""}]);};
-      refresh();link.onclick=refresh;dock.prepend(link);
+    const preview = document.querySelector("#inquiry .form-actions a");
+    if (preview) {
+      const link = document.createElement("button");
+      link.type="button";
+      link.className="chat-link";
+      link.textContent="WhatsApp";
+      link.onclick=()=>preview.click();
+      dock.prepend(link);
     }
   }
   if (typeof profile.company === "string") SITE.company = profile.company;
@@ -761,10 +747,10 @@ function applyProfile(profile) {
 async function loadPublicSite() {
   try {
     const response = await fetch(profileEndpoint, { credentials: "omit", signal: AbortSignal.timeout(8000) });
-    if (!response.ok) return;
+    if (!response.ok) return applyTerms({});
     applyProfile(await response.json());
   } catch {
-    // Keep the offline fallback already painted.
+    if (typeof label==="function") applyTerms({});
   }
 }
 
@@ -1106,7 +1092,7 @@ function renderCatalog() {
     trigger.textContent = label("filter") + (active.length ? " ("+active.length+")" : "");
     moreBtn.disabled = true;
     grid.setAttribute("aria-busy","true");
-    const done = panel.querySelector(".filter-done");
+    const done = document.querySelector(".filter-done");
     done.disabled = true;
     done.textContent = "…";
     try {

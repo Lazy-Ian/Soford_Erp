@@ -28,6 +28,7 @@ public sealed class Inquiry
     public string? HandledBy { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }
 
+    public string Intent { get; set; } = "";
     public InquiryLine[] Lines { get; set; } = [];
     public Guid? RequestId { get; set; }
     public bool HasImage { get; set; }
@@ -45,7 +46,7 @@ public sealed class Inquiry
 public sealed record InquiryLine(string Id, int Quantity, string Unit, string Option = "", string Note = "", string Title = "");
 public sealed record InquiryRequest(
     string? Name, string? Email, string? Company, string? Country, string? Phone,
-    string? Product, string? ProductId, string? Quantity, string? Message, string? PageUrl, string? Website, InquiryLine[]? Lines = null, Guid? RequestId = null, byte[]? Image = null);
+    string? Product, string? ProductId, string? Quantity, string? Message, string? PageUrl, string? Website, InquiryLine[]? Lines = null, Guid? RequestId = null, byte[]? Image = null, string? Intent = null);
 
 public sealed record InquiryUpdateRequest(InquiryStatus? Status, string? Note, DateTimeOffset? ExpectedUpdatedAt = null);
 public sealed record InquiryPage(List<Inquiry> Items, int Total, int Page, int PageSize, Dictionary<InquiryStatus, int> Counts);
@@ -81,7 +82,7 @@ public sealed class InquiryStore(AppPaths paths)
             {
                 if (inquiry.RequestId.HasValue && all.FirstOrDefault(x => x.RequestId == inquiry.RequestId) is { } prior)
                 {
-                    if (prior.Email != inquiry.Email || prior.Message != inquiry.Message || prior.Name != inquiry.Name ||
+                    if (prior.Intent != inquiry.Intent || prior.Email != inquiry.Email || prior.Message != inquiry.Message || prior.Name != inquiry.Name ||
                         prior.ProductId != inquiry.ProductId || prior.Quantity != inquiry.Quantity || prior.Product != inquiry.Product ||
                         prior.Phone != inquiry.Phone || prior.Country != inquiry.Country || prior.Company != inquiry.Company ||
                         !prior.Lines.SequenceEqual(inquiry.Lines) || prior.HasImage != inquiry.HasImage ||
@@ -288,6 +289,11 @@ public static class InquiryEndpoints
         if (Validate(request) is { } error) return ApiEndpoints.Problem("Please check the form", error);
 
         var lines = request.Lines ?? [];
+        var sample = request.Intent == "sample";
+        if (request.Intent is not (null or "sample" or "quote" or "general") ||
+            sample && (lines.Length != 1 || !string.IsNullOrWhiteSpace(request.Quantity)) ||
+            request.Intent == "quote" && lines.Length == 0 || request.Intent == "general" && lines.Length > 0)
+            return ApiEndpoints.Problem("Invalid inquiry intent");
         if (lines.Length > 12 || lines.Any(x => x == null || !WebsiteCatalogProjection.ValidId(x.Id) || x.Option == null || x.Note == null || x.Note.Length > 300)
             || lines.DistinctBy(x=>x.Id).Count() != lines.Length)
             return ApiEndpoints.Problem("Invalid quote list");
@@ -298,7 +304,7 @@ public static class InquiryEndpoints
             {
                 var line = lines[i];
                 var product = items.FirstOrDefault(p => p.Id == line.Id);
-                if (product == null || product.Unit != line.Unit || line.Quantity < Math.Max(1,product.Moq) ||
+                if (product == null || (sample ? line.Quantity != 0 || line.Unit != "" : product.Unit != line.Unit || line.Quantity < Math.Max(1,product.Moq)) ||
                     line.Option.Length > 0 && !product.Options.Any(x => x.Name == line.Option))
                     return ApiEndpoints.Problem("Please review product, unit, option and minimum quantity.");
                 lines[i] = line with { Title = product.Title };
@@ -307,7 +313,7 @@ public static class InquiryEndpoints
         var inquiry = new Inquiry
         {
             Id = Guid.NewGuid(),
-            Lines = lines, RequestId = request.RequestId, HasImage = request.Image != null,
+            Intent = request.Intent ?? "", Lines = lines, RequestId = request.RequestId, HasImage = request.Image != null,
             CreatedAt = time.GetUtcNow(),
             Name = Clip(request.Name, 100),
             Email = Clip(request.Email, 200),
@@ -316,7 +322,9 @@ public static class InquiryEndpoints
             Phone = Clip(request.Phone, 50),
             Product = Clip(request.Product, 300),
             ProductId = Clip(request.ProductId, 80),
-            Quantity = Clip(request.Quantity, 100),
+            Quantity = sample ? "" : lines.Length > 0
+                ? string.Join(", ", lines.Select(line => $"{line.Quantity} {line.Unit}"))
+                : Clip(request.Quantity, 100),
             Message = Clip(request.Message, 5000),
             PageUrl = Clip(request.PageUrl, 500),
             SourceIp = http.Connection.RemoteIpAddress?.ToString() ?? "",

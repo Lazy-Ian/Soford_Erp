@@ -5,6 +5,61 @@ using Microsoft.Extensions.DependencyInjection;
 
 public class WebsiteBuyerTests
 {
+    [Fact]
+    public void LocalizedSearchTermsUseCanonicalUnitsAndWords()
+    {
+        foreach (var row in WebsiteBrowse.Vocabulary)
+        {
+            Assert.Equal(8,row.Length);
+            foreach (var term in row) Assert.Equal(row[0],WebsiteBrowse.SearchQuery(term));
+        }
+        Assert.Equal("20mm",WebsiteBrowse.SearchQuery("20毫米"));
+        Assert.Equal("20mm",WebsiteBrowse.SearchQuery("20 мм"));
+    }
+
+    [Fact]
+    public async Task SamplePolicyHasNoBulkQuantity()
+    {
+        using var factory = new InquiryFactory();
+        var repo = factory.Services.GetRequiredService<ProductRepository>();
+        var row = await repo.CreateAsync(Draft());
+        await repo.SyncWebsiteAsync([row.Id],false,"Test");
+        var client = factory.CreateClient();
+        Task<HttpResponseMessage> Send(string intent, int qty,string unit) => client.PostAsJsonAsync("/public/inquiries",new {
+            name="QA",email="qa@example.test",message="Sample policy inquiry",intent,
+            lines=new[]{new InquiryLine(row.Id.ToString(),qty,unit)}
+        });
+        Assert.Equal(HttpStatusCode.BadRequest,(await Send("quote",1,"Piece")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,(await Send("sample",10,"Piece")).StatusCode);
+        Assert.True((await Send("sample",0,"")).IsSuccessStatusCode);
+        var item=Assert.Single(await factory.Services.GetRequiredService<InquiryStore>().LatestAsync(5));
+        Assert.Equal("sample",item.Intent);
+        Assert.Empty(item.Quantity);
+    }
+
+    [Fact]
+    public async Task MixedQuoteKeepsOrderAndDeduplicatesRetry()
+    {
+        using var factory = new InquiryFactory();
+        var repo = factory.Services.GetRequiredService<ProductRepository>();
+        var draft = Draft();
+        draft.Sku = "QA-area";
+        draft.Unit = "Square Meter";
+        var area = await repo.CreateAsync(draft);
+        var piece = await repo.CreateAsync(Draft());
+        await repo.SyncWebsiteAsync([area.Id, piece.Id], false, "Test");
+        var client = factory.CreateClient();
+        var body = new {
+            name = "QA", email = "qa@example.test", message = "Quote request", intent = "quote", requestId = Guid.NewGuid(),
+            lines = new[] { new InquiryLine(area.Id.ToString(), 325, "Square Meter"), new InquiryLine(piece.Id.ToString(), 40, "Piece") }
+        };
+        for (var i = 0; i < 2; i++)
+            (await client.PostAsJsonAsync("/public/inquiries", body)).EnsureSuccessStatusCode();
+        var item = Assert.Single(await factory.Services.GetRequiredService<InquiryStore>().LatestAsync(5));
+        Assert.Equal("325 Square Meter, 40 Piece", item.Quantity);
+        Assert.Equal(body.lines.Select(x => (x.Id,x.Quantity,x.Unit)), item.Lines.Select(x => (x.Id,x.Quantity,x.Unit)));
+    }
+
     private static ProductRecord Draft() => new()
     {
         Id = Guid.NewGuid(), Sku = "QA", Title = "Rubber gym tile", Description = "<p>Sheet</p>",

@@ -1,5 +1,10 @@
 // Shared shopping controls. Product data stays in the published catalog.
 const shopLabels = {
+  timing:["Confirm lead time by product and quantity","交期按产品和数量确认","Confirmar plazo según producto y cantidad","Confirmar prazo por produto e quantidade","Délai à confirmer selon produit et quantité","Lieferzeit je Produkt und Menge bestätigen","Срок зависит от товара и количества","تأكيد المدة حسب المنتج والكمية"],
+  indicative:["Indicative price · confirm by quantity","参考价 · 按数量确认","Precio orientativo según cantidad","Preço indicativo conforme quantidade","Prix indicatif selon quantité","Richtpreis je nach Menge","Ориентир цены зависит от объёма","سعر تقديري حسب الكمية"],
+  policy:["Sample policy · no bulk order","咨询样品政策 · 非大货订单","Consultar muestras","Consultar amostras","Demande d’échantillon","Musteranfrage","Запрос образца","طلب عينة"],
+  reattach:["Reselect image","请重新选择图片","Reseleccionar imagen","Selecionar imagem novamente","Resélectionner l’image","Bild erneut wählen","Выберите фото снова","أعد اختيار الصورة"],
+  reuse:["Use quote list details","沿用清单明细","Usar lista","Usar lista","Utiliser la liste","Liste übernehmen","Из списка","استخدام القائمة"],
   unavailable:["Unavailable","已失效","No disponible","Indisponível","Indisponible","Nicht verfügbar","Недоступно","غير متاح"],
   choose:["Choose again","重新选择","Elegir de nuevo","Escolher de novo","Choisir à nouveau","Neu wählen","Выберите снова","اختر مجددًا"],
   language:["Language","语言","Idioma","Idioma","Langue","Sprache","Язык","اللغة"],
@@ -188,8 +193,9 @@ function filterControls(onReset) {
   let box;
   open.onclick = () => {
     box = modal(panel, label("filter"), "filter-sheet");
+    box.append(done);
     done.onclick = () => box.close();
-    box.addEventListener("close", () => filters.append(panel));
+    box.addEventListener("close", () => {panel.append(done);filters.append(panel);});
   };
   matchMedia("(max-width: 1024px)").addEventListener("change", () => box?.close());
   return panel;
@@ -220,7 +226,7 @@ function compareProducts() {
     (SITE.showPrices ? textRow(label("price"),p=>priced(p)?priceText(p)+" / "+unitLabel(p.unit):priceText(p)) : "") +
     textRow("MOQ",p=>p.moq+" "+unitLabel(p.unit)) +
     textRow(t("pd.lead","Lead time"),p=>leadTimeText(p)+(p.leadTimeDays>0?" "+t("pd.days","days"):""));
-  const box = modal(`<h2>${label("compare")}</h2><div class="compare-scroll"><table>${table}</table></div><button class="btn btn-primary">${escapeHtml(t("pd.quote","Request a quote"))}</button>`,label("compare"),"comparison");
+  const box = modal(`<h2>${label("compare")}</h2><div class="compare-scroll" tabindex="0"><table>${table}</table></div><button class="btn btn-primary">${escapeHtml(t("pd.quote","Request a quote"))}</button>`,label("compare"),"comparison");
   box.querySelectorAll("[data-remove]").forEach(btn => btn.onclick = () => {
     selection = selection.filter(id=>id!==btn.dataset.remove);
     updateComparison();
@@ -239,21 +245,8 @@ function quickInquiry(products,sample) {
   const form = box.querySelector("form");
   const head = form.querySelector(".pd-form-head");
   head.querySelector("h3").textContent = title;
-  for (const item of products) {
-    const preview = document.createElement("p");
-    preview.className = "preview";
-    const img = new Image();
-    img.src = item.images[0];
-    img.alt = "";
-    preview.append(img,[shortTitle(item.title),productThickRaw(item),"MOQ "+item.moq+" "+unitLabel(item.unit)].filter(Boolean).join(" · "));
-    head.append(preview);
-  }
   form.dataset.intent = sample ? "sample" : "quote";
   form.dataset.draft = "quick-"+form.dataset.intent+"-"+products.map(p=>p.id).join(",");
-  if (multiple) form.dataset.products = products.map(p=>p.id+" · "+shortTitle(p.title)).join("\n");
-  form.elements.message.value = tf(sample ? "form.sampleMsg" : "form.quoteMsg","",{
-    title:multiple ? product.title : first.title,unit:multiple ? "" : unitLabel(first.unit)
-  });
   form.quoteProducts = products;
   bindInquiryForm(form,multiple ? null : first);
   box.addEventListener("cancel",e=>{if(form.getAttribute("aria-busy")==="true") e.preventDefault();});
@@ -270,8 +263,8 @@ function bindDraft(form, product) {
   for (const name of fields) {
     if (typeof draft[name] === "string" && form.elements[name]) form.elements[name].value = draft[name];
   }
-  if (draft.intent) form.dataset.intent = draft.intent;
-  if (draft.intent === "sample" && form.querySelector("h3")) form.querySelector("h3").textContent = t("pd.sample","Ask for a sample");
+  if (draft.intent === "sample" && form.dataset.intent !== "sample") form.elements.message.value = "";
+  if (form.dataset.intent === "sample" && form.querySelector("h3")) form.querySelector("h3").textContent = t("pd.sample","Ask for a sample");
   form.querySelectorAll(".field > label").forEach(el=>{
     const input = el.nextElementSibling;
     if (!input?.name) return;
@@ -304,7 +297,7 @@ function shopping() {
       img.referrerPolicy = "no-referrer";
       img.onload = () => { if (!img.dataset.failed) img.classList.add("ready"); };
       area.append(img);
-      img.src = second;
+      img.dataset.fallback=second;img.src = thumbUrl(second,350);
     });
   }
   if (document.body.dataset.page === "product" && byId.has(id)) {
@@ -476,6 +469,25 @@ function collectionTools() {
   update();
   tools.firstChild.onclick = () => {modal('<h2>'+label("favorites")+'</h2><div class="grid">'+
     (favorites.map(id=>cardHtml(byId.get(id))).join("") || "—")+'</div>',label("favorites"),"comparison");updateComparison();};
+  document.querySelectorAll('.header-cta,.dock .btn-primary,.hero-actions a[href="#contact"]').forEach(link=>{
+    if (document.body.dataset.page==="product") return;
+    link.addEventListener("click",e=>{
+      if (!basket.length || e.ctrlKey || e.metaKey) return;
+      e.preventDefault();
+      const box=modal("<h2>"+label("basket")+" · "+basket.length+"</h2>",label("basket"),"comparison");
+      const quote=document.createElement("button");
+      quote.className="btn btn-primary";
+      quote.textContent=t("pd.quote","Request a quote")+" ("+basket.length+")";
+      quote.onclick=()=>{box.close();openBasket(update);};
+      const other=document.createElement("a");
+      other.className="btn btn-line";
+      other.textContent=t("form.general","General inquiry");
+      other.href=link.href;
+      other.onclick=()=>box.close();
+      box.append(quote,other);
+      quote.focus();
+    });
+  });
   tools.lastChild.onclick = () => {update(); openBasket(update);};
   addEventListener("pageshow",e=>{
     if (e.persisted && (JSON.stringify(saved("basket",basket))!==JSON.stringify(basket) ||
@@ -492,6 +504,10 @@ function collectionTools() {
     } else if (btn.hasAttribute("data-preview")) {
       const box = modal(cardHtml(p),label("preview"),"preview-box");
       box.querySelector("[data-preview]").remove();
+      const title=box.querySelector("h3");
+      title.textContent=p.title;
+      title.dir="auto";
+      title.insertAdjacentHTML("afterend",'<div class="pd-highlight">'+highlightCells(p)+'</div><small>'+escapeHtml(t("pd.lead","Lead time")+" · "+leadTimeText(p)+(p.leadTimeDays?" "+t("pd.days","days"):""))+'</small>');
       box.querySelector(".pick").remove();
       updateComparison();
     } else {
@@ -573,7 +589,7 @@ function suggest(input) {
   input.addEventListener("input",lookup);
   input.onfocus = lookup;
   input.onkeydown = e=>{
-    if (e.key==="Escape") hide();
+    if (e.key==="Escape" && !panel.hidden) { e.preventDefault(); hide(); }
     if (e.key==="Enter" && !e.isComposing) {
       if (!panel.hidden && index>=0) panel.children[index].click();
       else { remember(); hide(); }
@@ -615,6 +631,9 @@ function productExtras(root,p) {
     if (option) root.querySelectorAll(".pd-thumbs button")[option.image-1]?.click();
   };
   actions.prepend(select);
+  const conditions=document.createElement("small");
+  conditions.textContent=[SITE.showPrices && priced(p) && !p.tiers?.length ? label("indicative") : "",label("timing")].filter(Boolean).join(" · ");
+  root.querySelector(".pd-buy").after(conditions);
   if (p.tiers?.length && SITE.showPrices && priced(p)) {
     const tiers = document.createElement("div");
     tiers.className = "tiers";
@@ -679,13 +698,13 @@ function openBasket(update) {
   const reset = document.createElement("button");
   reset.className="btn btn-line";
   reset.textContent=label("clear");
-  reset.onclick=()=>{basket=[];save("draft:basket",null);save("lines:basket:retry",null);update();box.close();};
+  reset.onclick=()=>{basket=[];save("draft:basket",null);save("lines:basket:retry",null);save("lines:basket:file",null);update();box.close();};
   box.append(reset);
   for (const row of basket.filter(x=>!byId.has(x.id))) {
     const missing = document.createElement("button");
     missing.className="chip";
     missing.textContent=row.id+" · "+t("pd.missing","Unavailable")+" ×";
-    missing.onclick=()=>{basket=basket.filter(x=>x!==row);update();box.close();openBasket(update);};
+    missing.onclick=()=>{basket=basket.filter(x=>x!==row);update();missing.remove();if(!basket.length)box.close();};
     box.append(missing);
   }
   if (!items.length) return;
@@ -693,6 +712,7 @@ function openBasket(update) {
   const form = box.querySelector("form");
   form.dataset.draft="basket";
   form.quoteProducts=items;
+  form.updateBasket=update;
   form.onReceived=()=>{ basket=basket.filter(x=>!items.some(p=>p.id===x.id));update();reset.remove(); };
   bindInquiryForm(form,null);
   box.oncancel=e=>{if(form.getAttribute("aria-busy")==="true") e.preventDefault();};
@@ -701,6 +721,18 @@ function openBasket(update) {
 function inquiryFields(form,product) {
   const products = form.quoteProducts || (product?[product]:[]);
   const inBasket = form.dataset.draft==="basket";
+  const sample = form.dataset.intent==="sample";
+  if (sample) {
+    form.elements.message.defaultValue=tf("form.sampleMsg",'Please confirm sample cost and delivery for "{title}".',{title:products[0].title});
+  }
+  if (products.length && !sample) {
+    form.dataset.intent="quote";
+    form.elements.message.value="";
+    form.elements.message.required=false;
+    form.elements.message.removeAttribute("minlength");
+    const field=form.elements.message.closest(".field").querySelector("label");
+    field.textContent=field.textContent.replace("*","").trim();
+  }
   const key = "lines:"+(form.dataset.draft || document.body.dataset.page+"-"+(product?.id || "general"));
   const retryKey = key+":retry";
   let retry = saved(retryKey,null);
@@ -710,13 +742,23 @@ function inquiryFields(form,product) {
     '<label class="field">'+label("file")+' · PNG ≤512 KiB<input type="file" accept="image/png" name="reference"></label>');
   const persist = ()=>save(inBasket?"basket":key,rows);
   const lines = [];
+  const editor=document.createElement("div");
+  editor.className="field full quote-lines";
+  if(products.length) {
+    form.querySelector(".pd-form-head, .field").after(editor);
+    form.elements.product.closest(".field").hidden=true;
+  }
   for (const p of products) {
     const row = rows.find(x=>x.id===p.id) || {id:p.id,quantity:Math.max(1,p.moq),option:"",note:""};
     if (!rows.includes(row)) rows.push(row);
     const group = document.createElement("div");
     group.className="field full basket-row";
     const title = document.createElement("strong");
-    title.textContent=p.title+" · MOQ "+p.moq+" "+unitLabel(p.unit);
+    title.title=p.title;
+    title.textContent=(p.title.length>80?Array.from(p.title).slice(0,77).join("")+"…":p.title)+" · "+p.id+(sample?" · "+label("policy"):" · MOQ "+p.moq+" "+unitLabel(p.unit));
+    const thumb=new Image();
+    thumb.dataset.fallback=p.images[0];thumb.src=thumbUrl(p.images[0],100);thumb.alt="";thumb.width=56;thumb.height=56;
+    title.prepend(thumb);
     const qty = document.createElement("input");
     qty.type="number"; qty.min=Math.max(1,p.moq); qty.max=2147483647; qty.required=true; qty.defaultValue=String(Math.max(1,p.moq)); qty.value=row.quantity;
     qty.setAttribute("aria-label",t("form.qty","Quantity"));
@@ -753,21 +795,34 @@ function inquiryFields(form,product) {
       persist();
     };
     group.oninput=group.onchange=sync;
-    group.append(title,option,qty,unitLabel(p.unit),note);
+    group.append(title,option);
+    if (!sample) group.append(qty,unitLabel(p.unit));
+    group.append(note);
+    const existing=basket.find(x=>x.id===p.id);
+    if (!sample && !inBasket && existing) {
+      const use=document.createElement("button");
+      use.type="button";use.className="chip";use.textContent=label("reuse");
+      use.onclick=()=>{qty.value=existing.quantity;note.value=existing.note;option.value=existing.option;qty.dispatchEvent(new Event("input",{bubbles:true}));};
+      group.append(use);
+    }
     if (inBasket) {
       const remove=document.createElement("button");
       remove.type="button"; remove.textContent="×";remove.className="chip";
       remove.setAttribute("aria-label",t("catalog.remove","Remove"));
       remove.onclick=()=>{
         basket=basket.filter(x=>x!==row);
-        save("basket",basket);
-        form.closest("dialog").close();
-        document.querySelector(".collection button:last-child").click();
+        form.updateBasket();
+        group.remove();
+        lines.splice(lines.findIndex(get=>get().id===p.id),1);
+        form.elements.product.value=lines.map(get=>get().id).join(", ");
+        form.closest("dialog").querySelector("h2").textContent=label("basket")+" · "+basket.length+"/12";
+        if(!lines.length) form.closest("dialog").close();
+        else form.dispatchEvent(new Event("input"));
       };
       group.append(remove);
     }
-    form.querySelector(".pd-form-head, .field").after(group);
-    lines.push(()=>({id:p.id,option:option.value,quantity:Number(qty.value),unit:p.unit,note:note.value}));
+    editor.append(group);
+    lines.push(()=>({id:p.id,option:option.value,quantity:sample?0:Number(qty.value),unit:sample?"":p.unit,note:note.value}));
   }
   if (lines.length) {
     form.elements.quantity.closest(".field").hidden=true;
@@ -775,19 +830,46 @@ function inquiryFields(form,product) {
     form.elements.quantity.value="";
   }
   const number=publicProfile?.contacts?.map(c=>normalizePublicContact(c).whatsapp.replace(/\D/g,"")).find(n=>/^[1-9]\d{6,14}$/.test(n));
-  if (number && lines.length) {
+  if (number && lines.length && !sample) {
     const link=document.createElement("a");
     link.target="_blank"; link.rel="noopener noreferrer"; link.textContent="WhatsApp";
     const refresh=()=>{link.href=whatsapp(number,lines.map(get=>get()));};
+    form.addEventListener("reset",()=>queueMicrotask(refresh));
+    link.addEventListener("click",e=>{
+      e.preventDefault();
+      const preview=modal("<h2>WhatsApp</h2>", "WhatsApp","comparison");
+      const text=document.createElement("textarea");
+      text.rows=7;text.style.width="100%";text.dir="auto";text.setAttribute("aria-label","WhatsApp");
+      text.value=new URL(link.href).searchParams.get("text");
+      const open=link.cloneNode(true);
+      open.className="btn btn-primary";
+      open.onclick=()=>{open.href="https://wa.me/"+number+"?text="+encodeURIComponent(text.value);};
+      preview.append(text,open);
+    });
     refresh();form.addEventListener("input",refresh);form.addEventListener("change",refresh);
     actions.append(link);
   }
+  const summary=document.createElement("output");
+  summary.className="field full quote-summary";
+  actions.before(summary);
+  const refreshSummary=()=>{
+    const file=form.elements.reference.files[0];
+    const parts=sample?[label("policy")]:lines.map(get=>{const x=get();return x.quantity+" "+unitLabel(x.unit);});
+    summary.textContent=[lines.length?label("basket")+" ("+lines.length+")":t("form.general","General inquiry"),...parts,file?.name || (saved(key+":file",false)?label("reattach"):"")].filter(Boolean).join(" · ");
+  };
+  form.elements.reference.onchange=()=>save(key+":file",!!form.elements.reference.files.length);
+  form.addEventListener("input",refreshSummary);
+  form.addEventListener("change",refreshSummary);
+  form.addEventListener("reset",()=>queueMicrotask(refreshSummary));
+  refreshSummary();
   return {
     async prepare(body) {
+      body.intent=sample?"sample":lines.length?"quote":"general";
       body.phone=form.elements.phone.value.trim();
       if (lines.length) {
         body.lines=lines.map(get=>get());
-        body.quantity=body.lines.map(x=>x.quantity+" "+x.unit).join(", ");
+        body.quantity=sample?"":body.lines.map(x=>x.quantity+" "+x.unit).join(", ");
+        if(!sample && body.message.length<10) body.message="Quote request"+(body.message?"\n"+body.message:"");
       }
       const file=form.elements.reference.files[0];
       if (file) {
@@ -810,6 +892,7 @@ function inquiryFields(form,product) {
     },
     clear() {
       retry=null;
+      save(key+":file",null);
       save(retryKey,null);
       save(key,null);
       form.onReceived?.();
@@ -963,4 +1046,9 @@ function metadata() {
     add("meta",{property:"og:"+key,content});
   add("script",{type:"application/ld+json"}).textContent=JSON.stringify({"@context":"https://schema.org",
     "@type":product?"Product":page==="home"?"WebSite":"CollectionPage",name:product?.title||document.title,description,url:canonical,image});
+}
+
+function thumbUrl(url,width) {
+  return /^https:\/\/sc04\.alicdn\.com\/[^?#]+\.(jpg|png)$/i.test(url||"")
+    ? url+"_"+width+"x"+width+".jpg_.webp" : url;
 }
