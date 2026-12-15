@@ -669,6 +669,10 @@ img[data-failed] { object-fit: contain; padding: 15%; background: var(--paper); 
 @media (min-width: 821px) {
   .site-header .wrap { position: relative; }
   .nav-products { position: static; }
+  /* Keep the panel reachable while crossing diagonally from Products. */
+  /* Zero motion; preserve the exit delay even under the reduced-motion reset. */
+  .nav-products .mega { display: grid; visibility: hidden; transition: visibility 0s 500ms !important; }
+  .nav-products:is(:hover, :focus-within) .mega { visibility: visible; transition-delay: 0s !important; }
   .mega { inset-inline-start: auto; inset-inline-end: 0; top: calc(100% - 2px); max-height: calc(100dvh - 84px); overflow: auto; }
   .nav-products > a { min-height: 72px; }
   .scrolled .nav-products > a { min-height: 60px; }

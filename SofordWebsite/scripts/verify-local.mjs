@@ -51,6 +51,17 @@ try {
       }
     }
   }
+  await page.setViewportSize({width:1440,height:900});
+  await page.goto(new URL("products.html?lang=en",base).href);
+  await page.locator(".mega-line").first().waitFor({state:"attached"});
+  for (const link of await page.locator(".mega a").all()) {
+    await page.locator(".nav-products > a").hover();
+    const box = await link.boundingBox();
+    await page.mouse.move(box.x + box.width/2, box.y + box.height/2, {steps:12});
+    assert.ok(await link.evaluate(a=>a.matches(":hover")), "Products menu lost pointer");
+    await page.mouse.move(10,800);
+    await page.locator(".mega").waitFor({state:"hidden"});
+  }
   for (const width of [320,390,844]) {
     await page.setViewportSize({width,height:width===844?390:720});
     await page.goto(new URL("products.html?lang=en",base).href);
