@@ -28,6 +28,7 @@ public sealed class Inquiry
     public string? HandledBy { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }
 
+    public string BuyerType { get; set; } = "";
     public string Intent { get; set; } = "";
     public InquiryLine[] Lines { get; set; } = [];
     public Guid? RequestId { get; set; }
@@ -46,7 +47,7 @@ public sealed class Inquiry
 public sealed record InquiryLine(string Id, int Quantity, string Unit, string Option = "", string Note = "", string Title = "");
 public sealed record InquiryRequest(
     string? Name, string? Email, string? Company, string? Country, string? Phone,
-    string? Product, string? ProductId, string? Quantity, string? Message, string? PageUrl, string? Website, InquiryLine[]? Lines = null, Guid? RequestId = null, byte[]? Image = null, string? Intent = null);
+    string? Product, string? ProductId, string? Quantity, string? Message, string? PageUrl, string? Website, InquiryLine[]? Lines = null, Guid? RequestId = null, byte[]? Image = null, string? Intent = null, string? BuyerType = null, bool CheckReceipt = false);
 
 public sealed record InquiryUpdateRequest(InquiryStatus? Status, string? Note, DateTimeOffset? ExpectedUpdatedAt = null);
 public sealed record InquiryPage(List<Inquiry> Items, int Total, int Page, int PageSize, Dictionary<InquiryStatus, int> Counts);
@@ -72,6 +73,17 @@ public sealed class InquiryStore(AppPaths paths)
         finally { _lock.Release(); }
     }
 
+    public async Task<string?> ReceiptAsync(Guid requestId, string email)
+    {
+        await _lock.WaitAsync();
+        try
+        {
+            return (await ReadAsync()).FirstOrDefault(x => x.RequestId == requestId &&
+                string.Equals(x.Email, email.Trim(), StringComparison.OrdinalIgnoreCase))?.Number;
+        }
+        finally { _lock.Release(); }
+    }
+
     public async Task<Inquiry> AddAsync(Inquiry inquiry, byte[]? image = null)
     {
         await _lock.WaitAsync();
@@ -82,7 +94,7 @@ public sealed class InquiryStore(AppPaths paths)
             {
                 if (inquiry.RequestId.HasValue && all.FirstOrDefault(x => x.RequestId == inquiry.RequestId) is { } prior)
                 {
-                    if (prior.Intent != inquiry.Intent || prior.Email != inquiry.Email || prior.Message != inquiry.Message || prior.Name != inquiry.Name ||
+                    if (prior.BuyerType != inquiry.BuyerType || prior.Intent != inquiry.Intent || prior.Email != inquiry.Email || prior.Message != inquiry.Message || prior.Name != inquiry.Name ||
                         prior.ProductId != inquiry.ProductId || prior.Quantity != inquiry.Quantity || prior.Product != inquiry.Product ||
                         prior.Phone != inquiry.Phone || prior.Country != inquiry.Country || prior.Company != inquiry.Company ||
                         !prior.Lines.SequenceEqual(inquiry.Lines) || prior.HasImage != inquiry.HasImage ||
@@ -216,9 +228,16 @@ public static class InquiryEndpoints
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            options.AddPolicy(RateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
-                http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-                _ => new FixedWindowRateLimiterOptions { PermitLimit = perHour, Window = TimeSpan.FromHours(1) }));
+            options.AddPolicy(RateLimitPolicy, http =>
+            {
+                var address = http.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                // Receipt lookups never write. Buyers can still check after reaching the send limit.
+                return http.Request.Query.ContainsKey("receipt")
+                    ? RateLimitPartition.GetFixedWindowLimiter("receipt:" + address,
+                        _ => new FixedWindowRateLimiterOptions { PermitLimit = 12, Window = TimeSpan.FromMinutes(1) })
+                    : RateLimitPartition.GetFixedWindowLimiter(address,
+                        _ => new FixedWindowRateLimiterOptions { PermitLimit = perHour, Window = TimeSpan.FromHours(1) });
+            });
         });
         return services;
     }
@@ -280,12 +299,23 @@ public static class InquiryEndpoints
             return ApiEndpoints.Problem("Forbidden", "This form can only be submitted from the Soford website.", StatusCodes.Status403Forbidden);
         }
 
+        if (http.Request.Query.ContainsKey("receipt") && !request.CheckReceipt)
+            return ApiEndpoints.Problem("Receipt lookup only");
         if (!string.IsNullOrWhiteSpace(request.Website))
         {
             // Pretend success so the bot learns nothing.
             return Results.Ok(new { Received = true });
         }
 
+        if (request.CheckReceipt)
+        {
+            if (request.RequestId is not Guid id || id == Guid.Empty || string.IsNullOrWhiteSpace(request.Email))
+                return ApiEndpoints.Problem("Request ID and email required");
+            var number = await store.ReceiptAsync(id, request.Email);
+            return Results.Ok(new { Received = number != null, Number = number });
+        }
+        if (request.BuyerType is not (null or "" or "distributor" or "contractor" or "project"))
+            return ApiEndpoints.Problem("Invalid buyer type");
         if (Validate(request) is { } error) return ApiEndpoints.Problem("Please check the form", error);
 
         var lines = request.Lines ?? [];
@@ -313,6 +343,7 @@ public static class InquiryEndpoints
         var inquiry = new Inquiry
         {
             Id = Guid.NewGuid(),
+            BuyerType = request.BuyerType ?? "",
             Intent = request.Intent ?? "", Lines = lines, RequestId = request.RequestId, HasImage = request.Image != null,
             CreatedAt = time.GetUtcNow(),
             Name = Clip(request.Name, 100),

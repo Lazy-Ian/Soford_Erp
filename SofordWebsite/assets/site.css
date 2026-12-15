@@ -575,7 +575,7 @@ img[data-failed] { object-fit: contain; padding: 15%; background: var(--paper); 
 .product-page { padding-top: 8px; }
 .pd-html { overflow-x: auto; }
 .pd-buy b { font-size: clamp(16px,1.4vw,20px); }
-.pd-info .pd-actions { order: 1; }
+.pd-info .pd-actions { order: 0; }
 .pd-info .specs, .pd-info .chips { order: 2; }
 .chat-link { font-size: 13px; font-weight: 700; color: var(--accent-dark); }
 @media (min-width: 821px) and (max-width: 1100px) {
@@ -681,7 +681,7 @@ img[data-failed] { object-fit: contain; padding: 15%; background: var(--paper); 
 @media (max-height: 520px) {
   .pd-nav { position: static; }
   .dock { padding-block: 4px; }
-  body:has(input:focus, textarea:focus) :is(.dock,.to-top,.compare-bar) { display: none; }
+  body:has(input:not([type=checkbox]):not([type=radio]):focus, textarea:focus) :is(.dock,.to-top,.compare-bar) { display: none; }
 }
 
 /* Shared controls and responsive rhythm */
@@ -717,7 +717,7 @@ img[data-failed] { object-fit: contain; padding: 15%; background: var(--paper); 
 }
 html { scroll-padding-block:130px calc(160px + env(safe-area-inset-bottom)); }
 .shop-dialog { max-height:min(92dvh,var(--available,100dvh)); overflow:auto; }
-body:has(.compare-bar:not([hidden])) { padding-bottom:calc(160px + env(safe-area-inset-bottom)); }
+body:has(> .compare-bar:not([hidden])) { padding-bottom:calc(160px + env(safe-area-inset-bottom)); }
 body.typing :is(.dock,.compare-bar,.to-top) { display:none; }
 @media(max-height:480px) {
   .site-header { position:relative; }
@@ -852,4 +852,58 @@ body.typing :is(.dock,.compare-bar,.to-top) { display:none; }
   .spec-print > img { max-height:55mm; max-width:100%; object-fit:contain; margin:5mm auto; }
   .spec-print tr,.spec-print .pd-buy { break-inside:avoid; }
   .spec-print .specs { display:table; width:100%; }
+}
+
+
+.pd-info .print-specs { order:2; align-self:flex-start; font-size:14px; }
+.pd-info .pd-actions .btn-primary { order:-1; }
+.pd-info .variant:not([hidden]) { order:-2; }
+.pd-info .inline-compare { position:static; align-self:flex-start; max-width:100%; order:1; }
+.shop-dialog [role=alert] { color:#8b2c14; background:#fff1e7; padding:12px; border-radius:10px; }
+.area-tool small { overflow-wrap:anywhere; }
+@media(min-width:1025px) and (max-height:800px) {
+  .pd-info { gap:12px; }
+  .pd-info h1 { font-size:clamp(24px,2.25vw,32px); }
+  .pd-info .pd-highlight { order:1; }
+}
+@media(max-width:1024px) {
+  .hero-categories { flex-wrap:wrap; gap:0 6px; }
+  .hero-categories a { min-width:0; flex:1 1 30%; padding:12px 4px; font-size:13px; gap:4px; overflow-wrap:anywhere; }
+}
+@media(max-width:600px) {
+  .hero-categories a { flex-basis:46%; }
+  .pd-nav { scrollbar-width:thin; }
+}
+@media(max-width:375px) {
+  .pd-nav { gap:10px; }
+  .pd-nav a { font-size:12px; }
+}
+
+.hero-grid .inline-compare { position:static; grid-column:1/-1; justify-self:start; max-width:100%; margin-bottom:12px; }
+.form :is(.receipt-check,.separate-inquiry,.discard-image) { min-height:44px; white-space:normal; }
+@media(max-width:600px) {
+  .pd-nav { gap:6px; white-space:normal; flex-wrap:wrap; }
+  .pd-nav a { min-width:min-content; display:flex; align-items:center; justify-content:center; text-align:center; flex:1 1 auto; padding-block:6px; line-height:1.25; min-height:44px; overflow-wrap:anywhere; }
+}
+@media(max-width:375px) and (max-height:700px) {
+  .pd-nav { display:grid; grid-template-columns:1fr 1fr; gap:0 8px; }
+  .pd-nav a { min-width:0; min-height:34px; }
+  .pd-main { height:24dvh; min-height:135px; }
+  .pd-thumbs button { flex-basis:46px; }
+  .pd { gap:10px; }
+  .pd-buy small { overflow-wrap:anywhere; }
+}
+
+@media(max-width:600px) {
+  .hero-grid:has(.inline-compare:not([hidden])) { row-gap:12px; }
+  .hero-grid:has(.inline-compare:not([hidden])) .hero-visual { height:clamp(155px,49vw,290px); }
+  .pd-nav a { hyphens:auto; }
+  .pd-buy small { hyphens:auto; }
+}
+
+.receipt-status { padding:12px; border-inline-start:3px solid var(--accent); overflow-wrap:anywhere; }
+.shop-dialog :focus-visible,.form :focus-visible,.pd-nav a:focus-visible { outline:3px solid var(--accent-dark); outline-offset:2px; }
+@media (forced-colors: active) {
+  .btn,.chip,.compare-bar button { border:1px solid ButtonText; }
+  .pd-nav .current { text-decoration:underline; }
 }

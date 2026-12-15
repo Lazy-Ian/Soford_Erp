@@ -75,6 +75,48 @@ public class WebsiteBuyerTests
         Assert.Equal(body.lines.Select(x => (x.Id,x.Quantity,x.Unit)), item.Lines.Select(x => (x.Id,x.Quantity,x.Unit)));
     }
 
+    [Fact]
+    public async Task ReceiptRequiresMatchingEmailAndDoesNotCreateAnotherInquiry()
+    {
+        using var factory = new InquiryFactory();
+        var client = factory.CreateClient();
+        var requestId = Guid.NewGuid();
+        var message = new string('x', 5000);
+        var data = new { requestId, message, email="qa@example.test", name="Buyer", buyerType="contractor" };
+        const string path = "/public/inquiries";
+        var sent = await (await client.PostAsJsonAsync(path, data)).Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        foreach (var email in new[] { data.email, "wrong@example.test" })
+        {
+            var response = await client.PostAsJsonAsync(path, new { requestId, email, checkReceipt=true });
+            var result = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+            Assert.Equal(email == data.email, result.GetProperty("received").GetBoolean());
+            if (email == data.email) Assert.Equal(sent.GetProperty("number").GetString(), result.GetProperty("number").GetString());
+            else Assert.DoesNotContain(sent.GetProperty("number").GetString()!, result.ToString());
+        }
+        var item = Assert.Single(await factory.Services.GetRequiredService<InquiryStore>().LatestAsync(5));
+        Assert.Equal("contractor", item.BuyerType);
+        Assert.Equal(message, item.Message);
+    }
+
+    [Fact]
+    public async Task ConcurrentRetriesShareReceiptEvenAfterSendLimit()
+    {
+        using var factory = new InquiryFactory();
+        var client = factory.CreateClient();
+        const string path = "/public/inquiries";
+        var data = new { name="Buyer", email="qa@example.test", requestId=Guid.NewGuid(), message="Concurrent retries" };
+        var replies = await Task.WhenAll(Enumerable.Range(0,6).Select(_ => client.PostAsJsonAsync(path, data)));
+        foreach (var reply in replies) reply.EnsureSuccessStatusCode();
+        var store = factory.Services.GetRequiredService<InquiryStore>();
+        var row = Assert.Single(await store.LatestAsync(10));
+        Assert.Equal(HttpStatusCode.TooManyRequests,(await client.PostAsJsonAsync(path,data)).StatusCode);
+        const string lookup = path+"?receipt=1";
+        Assert.Equal(HttpStatusCode.BadRequest,(await client.PostAsJsonAsync(lookup, data with { requestId=Guid.NewGuid() })).StatusCode);
+        var found = await client.PostAsJsonAsync(lookup,new { data.requestId,data.email,checkReceipt=true });
+        Assert.Contains(row.Number, await found.Content.ReadAsStringAsync());
+        Assert.Single(await store.LatestAsync(10));
+    }
+
     private static ProductRecord Draft() => new()
     {
         Id = Guid.NewGuid(), Sku = "QA", Title = "Rubber gym tile", Description = "<p>Sheet</p>",

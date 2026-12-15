@@ -888,12 +888,7 @@ function bindInquiryForm(form, product) {
     const body = Object.fromEntries(["name", "company", "email", "country", "product", "quantity", "message", "website"]
       .map((key) => [key, f[key].value.trim()]));
     const selectedBuyer = form.querySelector('input[name="buyerType"]:checked');
-    const buyerType = selectedBuyer && typeof selectedBuyer.closest === "function"
-      ? (selectedBuyer.closest("label")?.textContent || "").replace(/\s+/g, " ").trim()
-      : "";
-    if (form.dataset?.products) body.message = form.dataset.products + "\n" + body.message;
-    if (form.dataset?.intent === "sample") body.message = "[Sample] " + body.message;
-    if (buyerType) body.message = `[${buyerType}] ${body.message}`;
+    if (selectedBuyer?.value) body.buyerType=selectedBuyer.value;
     body.productId = product && body.product === product.title ? product.id : "";
     body.pageUrl = location.href;
     try {
@@ -921,9 +916,11 @@ function bindInquiryForm(form, product) {
         const copy = confirm.querySelector("[data-confirm-copy]");
         const emailEl = confirm.querySelector("[data-confirm-email]");
         if (copy) copy.textContent = sent + (result.number ? " · "+result.number : "");
-        confirm.scrollIntoView?.({block:"center"});
+        confirm.tabIndex=-1;
         if (emailEl) emailEl.textContent = emailLine;
         confirm.hidden = false;
+        confirm.scrollIntoView?.({block:"center"});
+        requestAnimationFrame(()=>confirm.focus?.({preventScroll:true}));
       }
       note.textContent = sent;
     } catch (error) {

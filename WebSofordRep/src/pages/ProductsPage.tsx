@@ -12,7 +12,7 @@ import { downloadUrl, formatDate, formatPrice, jobKindLabel, jobStatusLabel, pub
 import { websiteReview } from './websiteReview'
 import { ProductEditor } from './ProductEditor'
 
-type Filter = 'website-review' | 'all' | 'incomplete' | 'ready' | 'needs-content' | 'changes' | 'missing' | 'few-keywords' | 'website-changes' | 'website-visible' | 'website-hidden' | PublishState
+type Filter = 'website-terms' | 'website-width' | 'website-roll' | 'website-titles' | 'website-review' | 'all' | 'incomplete' | 'ready' | 'needs-content' | 'changes' | 'missing' | 'few-keywords' | 'website-changes' | 'website-visible' | 'website-hidden' | PublishState
 
 const filters: { key: Filter; label: string }[] = [
   { key: 'all', label: '全部' },
@@ -24,6 +24,10 @@ const filters: { key: Filter; label: string }[] = [
   { key: 'changes', label: '有未发布修改' },
   { key: 'incomplete', label: '新品待完善' },
   { key: 'ready', label: '新品可发布' },
+  { key: 'website-terms', label: '官网供货条件变更' },
+  { key: 'website-width', label: '宽度待核对' },
+  { key: 'website-roll', label: '卷材分类复核' },
+  { key: 'website-titles', label: '官网标题待翻译' },
   { key: 'website-review', label: '官网资料待核对' },
   { key: 'website-changes', label: '官网待同步' },
   { key: 'website-visible', label: '官网已展示' },
@@ -55,6 +59,10 @@ function matchesFilter(item: Product, filter: Filter) {
     case 'changes': return !!item.hasUnpublishedChanges
     case 'missing': return item.remoteStatus === 'missing'
     case 'few-keywords': return published && item.keywords.length < 3
+    case 'website-terms': return !!item.websiteTermsChanged?.length
+    case 'website-width': return websiteReview(item).widthConflict
+    case 'website-roll': return websiteReview(item).conflict
+    case 'website-titles': return !!item.websitePublicId && websiteReview(item).missingTitles.length > 0
     case 'website-review': return websiteReview(item).notes.length > 0
     case 'website-changes': return !!item.hasWebsiteChanges
     case 'website-visible': return !!item.websitePublicId
@@ -237,12 +245,18 @@ export function ProductsPage() {
   const syncWebsite = (remove = false) => {
     const targets = remove || selectedIds.length ? selectedProducts : filtered
     const ids = targets.map((item) => item.id)
+    const changed = targets.filter(item => item.websiteTermsChanged?.length)
     if (!ids.length) return
     confirm({
       title: remove ? '从官网下架商品' : '一键同步商品到官网',
       confirmText: remove ? '官网下架' : '确认同步',
       message: <>
         <p>{selectedIds.length ? '已勾选' : '当前筛选范围内全部'} {ids.length} 个商品：{remove ? '将从官网隐藏。' : '将同步商品列表信息、图片、规格、价格和详情正文。'}</p>
+        {!remove && changed.length > 0 && <div className="warn" role="status">
+          <p>其中 {changed.length} 款与官网现有供货条件不同。同步将一并更新，请先核对。</p>
+          {changed.slice(0, 5).map(item => <p key={item.id}>{item.websitePublicId} · {item.websiteTermsChanged?.join('、')}</p>)}
+          {changed.length > 5 && <p>其余 {changed.length - 5} 款可在「官网供货条件变更」中查看。</p>}
+        </div>}
         {!remove && <p>缺少标题、有效图片、价格或详情的商品会跳过，并在结果中说明原因；已有官网版本会保留。</p>}
         <p className="muted">同步以 ERP 中已保存的内容为准。官网与 Alibaba 分别管理；普通保存不改变已同步的官网版本。</p>
       </>,
@@ -638,6 +652,7 @@ export function ProductsPage() {
                   </td>
                   <td className="col-state">
                     <Pill tone={item.websitePublicId ? item.hasWebsiteChanges ? 'warn' : 'good' : 'neutral'}>{item.websitePublicId ? item.hasWebsiteChanges ? '待同步修改' : '已同步' : '未展示'}</Pill>
+                    {!!item.websiteTermsChanged?.length && <small className="warn">与官网不同 · {item.websiteTermsChanged.join('、')}</small>}
                     <small className="muted">资料完整度 {review.score}%</small>
                     {review.notes.map(note => <small key={note} className="warn">{note}</small>)}
                     {item.websiteSyncedAt && <small className="muted">{formatDate(item.websiteSyncedAt)}</small>}

@@ -1,5 +1,16 @@
 // Shared shopping controls. Product data stays in the published catalog.
 const shopLabels = {
+  stale:["Recovery window expired. Check the previous receipt before sending again.","恢复时限已过，请先核对上次回执再发送。","Recuperación vencida. Compruebe la recepción anterior.","Prazo expirado. Confira o recibo anterior.","Délai expiré. Vérifiez la réception précédente.","Frist abgelaufen. Vorherigen Eingang prüfen.","Срок истёк. Проверьте прошлый запрос.","انتهت المهلة. تحقق من الاستلام السابق."],
+  offline:["Offline. Reconnect and check before retrying.","网络已断开，恢复连接后请先查询回执。","Sin conexión. Verifique antes de reintentar.","Sem conexão. Verifique antes de repetir.","Hors ligne. Vérifiez avant de réessayer.","Offline. Vor erneutem Senden prüfen.","Нет сети. Проверьте перед повтором.","لا يوجد اتصال. تحقق قبل إعادة المحاولة."],
+  separate:["Start a separate inquiry","另发一笔新询价","Nueva consulta","Nova consulta","Nouvelle demande","Neue Anfrage","Новый запрос","استفسار جديد"],
+  confirmWidth:["Confirm width","宽度待确认","Confirmar ancho","Confirmar largura","Largeur à confirmer","Breite bestätigen","Уточнить ширину","تأكيد العرض"],
+  replace: ["Replace saved line with these details?","用当前明细替换清单中的同款商品？","¿Sustituir la línea guardada?","Substituir o item salvo?","Remplacer la ligne enregistrée ?","Gespeicherte Position ersetzen?","Заменить сохранённую позицию?","استبدال البند المحفوظ؟"],
+  full: ["Not added. Remove a product first (limit 12).","未加入，请先移除一款商品（最多 12 款）。","No añadido. Elimine un producto (máx. 12).","Não adicionado. Remova um item (máx. 12).","Non ajouté. Retirez un article (max. 12).","Nicht hinzugefügt. Erst einen Artikel entfernen (max. 12).","Не добавлено. Удалите товар (макс. 12).","لم تتم الإضافة. احذف منتجًا أولاً (الحد 12)."],
+  discard: ["Continue without image","不附图片继续","Continuar sin imagen","Continuar sem imagem","Continuer sans image","Ohne Bild fortfahren","Продолжить без фото","المتابعة دون صورة"],
+  check: ["Check previous receipt","查询上次回执","Consultar recepción","Verificar recebimento","Vérifier la réception","Eingang prüfen","Проверить получение","تحقق من الاستلام"],
+  unknown: ["Receipt not confirmed. Check email or retry unchanged.","尚未确认收件，请核对邮箱或按原内容重试。","Sin confirmar. Verifique el correo o reintente sin cambios.","Não confirmado. Confira o email ou tente sem alterações.","Non confirmé. Vérifiez le courriel ou réessayez sans modification.","Unbestätigt. E-Mail prüfen oder unverändert wiederholen.","Не подтверждено. Проверьте почту или повторите без изменений.","لم يتم التأكيد. راجع البريد أو أعد المحاولة دون تغيير."],
+  includeNote: ["Include line notes","附上商品备注","Incluir notas","Incluir notas","Inclure les notes","Notizen einfügen","Добавить заметки","تضمين الملاحظات"],
+  format: ["Use this format","请按此格式输入","Use este formato","Use este formato","Format attendu","Zahlenformat","Формат","التنسيق"],
   confirmLead:["On request","按单确认","A consultar","Sob consulta","Sur demande","Auf Anfrage","По запросу","عند الطلب"],
   printSpecs:["Print / save PDF","打印或保存 PDF","Imprimir / guardar PDF","Imprimir / salvar PDF","Imprimer / enregistrer en PDF","Drucken / PDF speichern","Печать / сохранить PDF","طباعة أو حفظ PDF"],
   evidence:["View document","查看资料","Ver documento","Ver documento","Voir le document","Dokument ansehen","Открыть документ","عرض المستند"],
@@ -113,7 +124,7 @@ function siteControls() {
   const viewport = () => {
     document.documentElement.style.setProperty("--available", (window.visualViewport?.height || innerHeight)+"px");
     document.body.classList.toggle("typing", matchMedia("(pointer:coarse), (max-width:820px)").matches &&
-      !!document.activeElement?.matches("input:not([type=checkbox]),textarea"));
+      !!document.activeElement?.matches("input:not([type=checkbox]):not([type=radio]),textarea"));
   };
   window.visualViewport?.addEventListener("resize",viewport);
   document.addEventListener("focusin",viewport);
@@ -322,7 +333,14 @@ function shopping() {
   bar.innerHTML = '<button></button><button aria-label="'+label("clear")+'">×</button>';
   bar.firstChild.onclick = compareProducts;
   bar.lastChild.onclick = () => {selection = [];updateComparison();};
-  document.body.append(bar);
+  const actions=document.querySelector(".pd-info .pd-actions");
+  if(actions) {
+    bar.classList.add("inline-compare");
+    actions.parentElement.append(bar);
+  } else if(document.querySelector(".hero-categories")) {
+    bar.classList.add("inline-compare");
+    document.querySelector(".hero-categories").after(bar);
+  } else document.body.append(bar);
   updateComparison();
   document.addEventListener("change",e=>{
     if (!e.target.matches("[data-pick]")) return;
@@ -448,7 +466,12 @@ function gallery(root,p) {
   const highlight = () => {
     let active = links.firstChild;
     for (const link of links.children) if (document.getElementById(link.hash.slice(1)).getBoundingClientRect().top<=145) active=link;
-    for (const link of links.children) link.classList.toggle("current",link===active);
+    if (!active.classList.contains("current")) {
+      for (const link of links.children) link.classList.toggle("current",link===active);
+      const rect=active.getBoundingClientRect(), bounds=links.getBoundingClientRect();
+      if(rect.left<bounds.left || rect.right>bounds.right)
+        links.scrollLeft+=rect.left-bounds.left-(bounds.width-rect.width)/2;
+    }
   };
   highlight();
   addEventListener("scroll",highlight,{passive:true});
@@ -519,12 +542,19 @@ function collectionTools() {
       box.querySelector(".pick").remove();
       updateComparison();
     } else {
-      const option = btn.closest(".pd-actions")?.querySelector("select")?.value;
-      const quantity = btn.closest(".pd-actions") && document.querySelector(".tiers input")?.valueAsNumber;
       const existing = basket.find(x=>x.id===id);
-      if (existing && quantity>=p.moq) existing.quantity=quantity;
-      if (existing && option) existing.option=option;
-      if (!existing && basket.length<12) basket.push({id,quantity:quantity>=p.moq?quantity:p.moq,option:option||"",note:""});
+      if (!existing && basket.length>=12) {
+        openBasket(update,label("full"));
+        return;
+      }
+      const detail=btn.closest(".pd-actions") && document.querySelector("#inquiry form");
+      if (detail && !detail.validateLines()) return;
+      const current=detail?.quoteLine?.();
+      if(current && existing && (existing.quantity!==current.quantity || existing.option!==current.option || existing.note!==current.note)) {
+        if(confirm(label("replace")+"\n"+existing.quantity+" → "+current.quantity+" "+unitLabel(p.unit)))
+          Object.assign(existing,current);
+      }
+      if(!existing) basket.push(current || {id,quantity:Math.max(1,p.moq),option:"",note:""});
       openBasket(update);
     }
     update();
@@ -614,6 +644,18 @@ function suggest(input) {
   input.parentElement.onfocusout = e=>{if(!input.parentElement.contains(e.relatedTarget)) hide();};
 }
 
+function parseArea(text,lang) {
+  const raw=text.trim().replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-1632)).replace(/[\u00a0\u202f]/g," ");
+  const locale=lang.split("-")[0];
+  const decimal=locale==="ar" && /[٫٬]/.test(raw) ? "٫" : ["es","pt","fr","de","ru"].includes(locale) ? "," : ".";
+  const group=decimal==="٫" ? "٬" : decimal==="." ? "," : ".";
+  const [whole,fraction,...rest]=raw.split(decimal);
+  if(rest.length || (fraction!==undefined && !/^\d+$/.test(fraction))) return NaN;
+  const chunks=whole.split(whole.includes(" ")?" ":group);
+  if(!/^\d+$/.test(chunks[0]) || (chunks.length>1 && (chunks[0].length>3 || chunks[0][0]==="0" || chunks.slice(1).some(c=>!/^\d{3}$/.test(c))))) return NaN;
+  return Number(chunks.join("")+"."+(fraction||"0"));
+}
+
 function areaQuantity(area,unit,moq) {
   if (!Number.isFinite(area) || area<=0 || !["ft²","m²"].includes(unit)) return null;
   const quantity=Math.max(Math.ceil(unit==="ft²"?area*0.09290304:area),moq,1);
@@ -625,17 +667,20 @@ function areaTool(qty,p,form) {
   tool.className="area-tool";
   tool.innerHTML='<summary>'+label("area")+' · m² / ft²</summary><input type="text" inputmode="decimal"><select><option>m²</option><option>ft²</option></select><small></small><button type="button" class="btn btn-line"></button>';
   const input=tool.querySelector("input"), units=tool.querySelector("select"), apply=tool.querySelector("button");
-  input.setAttribute("aria-label",label("area"));
+  input.setAttribute("aria-label",label("area")+" · "+p.id);
   units.setAttribute("aria-label","m² / ft²");
   tool.querySelector("small").textContent=label("rounded");
-  const value=()=>{
-    const raw=input.value.trim().replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-1632)).replace(/[٫,]/,".");
-    return /^[0-9]+(?:\.[0-9]+)?$/.test(raw) ? areaQuantity(Number(raw),units.value,p.moq) : null;
-  };
+  const area=()=>parseArea(input.value,document.documentElement.lang);
+  const value=()=>areaQuantity(area(),units.value,p.moq);
+  const hint=tool.querySelector("small");
+  hint.setAttribute("aria-live","polite");
   const refresh=()=>{
-    const n=value();
+    const n=value(), invalid=input.value.trim() && !n;
+    const format=label("format")+" · "+localNumber(3500.5);
+    const metric=units.value==="ft²"?area()*0.09290304:area();
+    hint.textContent=invalid ? format : n ? localNumber(area())+" "+units.value+" ≈ "+localNumber(metric)+" m² → "+localNumber(Math.ceil(metric))+" m² · MOQ "+localNumber(p.moq)+" m²" : label("rounded");
     apply.disabled=!n;
-    input.setCustomValidity(input.value.trim()?label("applyArea"):"");
+    input.setCustomValidity(invalid?format:input.value.trim()?label("applyArea"):"");
     apply.textContent=label("applyArea")+(n?" · "+localNumber(n)+" m²":"");
   };
   input.oninvalid=()=>{tool.open=true;};
@@ -705,7 +750,7 @@ function productExtras(root,p) {
   }
   const print=document.createElement("button");
   print.type="button";
-  print.className="btn btn-line";
+  print.className="btn btn-line print-specs";
   print.textContent=label("printSpecs");
   print.onclick=()=>{
     document.querySelector(".spec-print")?.remove();
@@ -765,9 +810,21 @@ function productExtras(root,p) {
   html.onfocusin = ()=>{if(!more.hidden) more.click();};
 }
 
-function openBasket(update) {
+function openBasket(update,warning) {
   const items = basket.map(row=>byId.get(row.id)).filter(Boolean);
   const box = modal('<h2>'+label("basket")+' · '+basket.length+'/12</h2>',label("basket"),"comparison");
+  const heading=box.querySelector("h2");
+  if(warning) {
+    const msg=document.createElement("p");
+    msg.setAttribute("role","alert");
+    msg.textContent=warning;
+    heading.after(msg);
+  }
+  const syncCount=()=>{
+    update();
+    heading.textContent=label("basket")+" · "+basket.length+"/12";
+    if(basket.length<12) box.querySelector('[role="alert"]')?.remove();
+  };
   if (!basket.length) { box.append("—"); return; }
   const reset = document.createElement("button");
   reset.className="btn btn-line";
@@ -778,7 +835,7 @@ function openBasket(update) {
     const missing = document.createElement("button");
     missing.className="chip";
     missing.textContent=row.id+" · "+t("pd.missing","Unavailable")+" ×";
-    missing.onclick=()=>{basket=basket.filter(x=>x!==row);update();missing.remove();if(!basket.length)box.close();};
+    missing.onclick=()=>{basket=basket.filter(x=>x!==row);syncCount();missing.remove();if(!basket.length)box.close();};
     box.append(missing);
   }
   if (!items.length) return;
@@ -786,10 +843,33 @@ function openBasket(update) {
   const form = box.querySelector("form");
   form.dataset.draft="basket";
   form.quoteProducts=items;
-  form.updateBasket=update;
+  form.updateBasket=syncCount;
   form.onReceived=()=>{ basket=basket.filter(x=>!items.some(p=>p.id===x.id));update();reset.remove(); };
   bindInquiryForm(form,null);
   box.oncancel=e=>{if(form.getAttribute("aria-busy")==="true") e.preventDefault();};
+}
+
+// Share only a digest and random request ID, never buyer data or attachments.
+const recoveryWindow = 24*60*60*1000;
+async function reserveInquiry(fingerprint, previous, separate) {
+  const key = "soford.receipts:"+SITE.inquiryEndpoint;
+  const reserve = ()=>{
+    const now=Date.now();
+    let recent=[];
+    try {
+      recent=JSON.parse(localStorage.getItem(key)||"[]").filter(x=>
+        typeof x.fingerprint==="string" && typeof x.id==="string" && now-x.at<recoveryWindow);
+    } catch { /* Private mode may disable storage. */ }
+    const match=recent.find(x=>x.fingerprint===fingerprint);
+    const prior=separate ? null : previous || match;
+    const entry={fingerprint,id:prior?.id || crypto.randomUUID(),at:prior?.at || now};
+    try {
+      const rest=recent.filter(x=>x.fingerprint!==fingerprint && x.id!==entry.id);
+      localStorage.setItem(key,JSON.stringify([entry,...rest.slice(0,19)]));
+    } catch { /* Session retries still work. */ }
+    return {entry,shared:!!match && !previous && !separate};
+  };
+  return globalThis.navigator?.locks?.request ? navigator.locks.request(key,reserve) : reserve();
 }
 
 function inquiryFields(form,product) {
@@ -810,6 +890,7 @@ function inquiryFields(form,product) {
   const key = "lines:"+(form.dataset.draft || document.body.dataset.page+"-"+(product?.id || "general"));
   const retryKey = key+":retry";
   let retry = saved(retryKey,null);
+  let sendSeparately=false;
   const rows = inBasket ? basket : saved(key,[]);
   const actions = form.querySelector(".form-actions");
   actions.insertAdjacentHTML("beforebegin",'<label class="field">'+label("phone")+'<input type="tel" name="phone" maxlength="30" autocomplete="tel" placeholder="+…" pattern="[+]([0-9 ]|\\-){7,29}"></label>'+
@@ -823,7 +904,8 @@ function inquiryFields(form,product) {
     form.elements.product.closest(".field").hidden=true;
   }
   for (const p of products) {
-    const row = rows.find(x=>x.id===p.id) || {id:p.id,quantity:Math.max(1,p.moq),option:"",note:""};
+    const selected=!sample && basket.find(x=>x.id===p.id);
+    const row = rows.find(x=>x.id===p.id) || (selected ? {...selected} : {id:p.id,quantity:Math.max(1,p.moq),option:"",note:""});
     if (!rows.includes(row)) rows.push(row);
     const group = document.createElement("div");
     group.className="field full basket-row";
@@ -835,7 +917,7 @@ function inquiryFields(form,product) {
     title.prepend(thumb);
     const qty = document.createElement("input");
     qty.type="number"; qty.min=Math.max(1,p.moq); qty.max=2147483647; qty.required=true; qty.defaultValue=String(Math.max(1,p.moq)); qty.value=row.quantity;
-    qty.setAttribute("aria-label",t("form.qty","Quantity"));
+    qty.setAttribute("aria-label",t("form.qty","Quantity")+" · "+p.id+" · "+unitLabel(p.unit));
     const option=optionInput(p,row.option);
     if (row.option && option.value!==row.option) {
       option.hidden=false;
@@ -860,7 +942,7 @@ function inquiryFields(form,product) {
     }
     const note = document.createElement("input");
     note.maxLength=300; note.value=row.note; note.placeholder=label("note");
-    note.setAttribute("aria-label",label("note"));
+    note.setAttribute("aria-label",label("note")+" · "+p.id);
     const sync = ()=>{
       if (!option.validity.valid && option.selectedIndex!==0) option.setCustomValidity("");
       if (main && main.value!==option.value) {main.value=option.value;main.onchange?.();}
@@ -872,7 +954,7 @@ function inquiryFields(form,product) {
     group.append(title,option);
     if (!sample) group.append(qty,unitLabel(p.unit));
     group.append(note);
-    const existing=basket.find(x=>x.id===p.id);
+    const existing=selected;
     if (!sample && !inBasket && existing) {
       const use=document.createElement("button");
       use.type="button";use.className="chip";use.textContent=label("reuse");
@@ -882,14 +964,13 @@ function inquiryFields(form,product) {
     if (inBasket) {
       const remove=document.createElement("button");
       remove.type="button"; remove.textContent="×";remove.className="chip";
-      remove.setAttribute("aria-label",t("catalog.remove","Remove"));
+      remove.setAttribute("aria-label",t("catalog.remove","Remove")+" · "+p.id);
       remove.onclick=()=>{
         basket=basket.filter(x=>x!==row);
         form.updateBasket();
         group.remove();
         lines.splice(lines.findIndex(get=>get().id===p.id),1);
         form.elements.product.value=lines.map(get=>get().id).join(", ");
-        form.closest("dialog").querySelector("h2").textContent=label("basket")+" · "+basket.length+"/12";
         if(!lines.length) form.closest("dialog").close();
         else form.dispatchEvent(new Event("input"));
       };
@@ -899,6 +980,8 @@ function inquiryFields(form,product) {
     editor.append(group);
     lines.push(()=>({id:p.id,option:option.value,quantity:sample?0:Number(qty.value),unit:sample?"":p.unit,note:note.value}));
   }
+  form.validateLines=()=>[...editor.querySelectorAll("input,select")].every(control=>control.reportValidity());
+  form.quoteLine=()=>lines[0]?.();
   if (lines.length) {
     form.elements.quantity.closest(".field").hidden=true;
     form.elements.quantity.disabled=true;
@@ -912,6 +995,7 @@ function inquiryFields(form,product) {
     form.addEventListener("reset",()=>queueMicrotask(refresh));
     link.addEventListener("click",e=>{
       e.preventDefault();
+      if(!form.validateLines()) return;
       const preview=modal("<h2>WhatsApp</h2>", "WhatsApp","comparison");
       const text=document.createElement("textarea");
       text.rows=7;text.style.width="100%";text.dir="auto";text.setAttribute("aria-label","WhatsApp");
@@ -919,26 +1003,95 @@ function inquiryFields(form,product) {
       const open=link.cloneNode(true);
       open.className="btn btn-primary";
       open.onclick=()=>{open.href="https://wa.me/"+number+"?text="+encodeURIComponent(text.value);};
-      preview.append(text,open);
+      const withNotes=document.createElement("button");
+      withNotes.type="button";withNotes.className="chip";withNotes.textContent=label("includeNote");
+      withNotes.hidden=!lines.some(get=>get().note.trim());
+      withNotes.onclick=()=>{
+        text.value+="\n"+lines.map(get=>get()).filter(x=>x.note.trim()).map(x=>x.id+" · "+x.note).join("\n");
+        withNotes.remove();
+      };
+      preview.append(text,withNotes,open);
     });
     refresh();form.addEventListener("input",refresh);form.addEventListener("change",refresh);
     actions.append(link);
   }
   const summary=document.createElement("output");
+  summary.setAttribute("aria-live","polite");
   summary.className="field full quote-summary";
   actions.before(summary);
+  const fileInput=form.elements.reference;
+  const discard=document.createElement("button");
+  discard.className="chip discard-image";discard.type="button";discard.textContent=label("discard");
+  fileInput.closest(".field").after(discard);
+  discard.onclick=()=>{save(key+":file",null);refreshSummary();};
+  const check=document.createElement("button");
+  check.className="chip receipt-check";check.type="button";check.textContent=label("check");
+  const receipt=document.createElement("output");
+  const submit=form.querySelector('[type="submit"]');
+  function showReceipt(number) {
+    receipt.hidden=false;
+    receipt.textContent=number ? t("form.sent","Inquiry received")+" · "+number : label("unknown");
+    separate.hidden=!number;
+    submit.hidden=!!number;
+    if(number) form.querySelector(".form-note").textContent="";
+  }
+  receipt.className="field full receipt-status";
+  receipt.setAttribute("aria-live","polite");
+  const separate=document.createElement("button");
+  separate.type="button";separate.className="chip separate-inquiry";separate.hidden=true;
+  separate.textContent=label("separate");
+  separate.onclick=()=>{
+    if(!confirm(receipt.textContent+"\n"+label("separate")+"?")) return;
+    retry=null;sendSeparately=true;save(retryKey,null);
+    check.hidden=receipt.hidden=separate.hidden=true;
+    submit.hidden=false;
+  };
+  actions.before(check,receipt,separate);
+  check.hidden=!retry;receipt.hidden=true;
+  const expired=()=>retry && Date.now()-retry.at>=recoveryWindow;
+  if(expired()) {
+    receipt.hidden=false;
+    receipt.textContent=label("stale");
+  }
+  async function checkReceipt() {
+    const response=await fetch(SITE.inquiryEndpoint+"?receipt=1",{
+      method:"POST",credentials:"omit",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({checkReceipt:true,requestId:retry.id,email:retry.email||form.elements.email.value.trim()}),
+      signal:AbortSignal.timeout(12000)
+    });
+    if(response.status===429) throw Error(t("form.rate",label("unknown")));
+    if(!response.ok) throw Error(label("unknown"));
+    const result=await response.json();
+    if(result.received && !result.number) throw Error(label("unknown"));
+    return result.received ? result.number : null;
+  }
+  check.onclick=async()=>{
+    check.disabled=true;
+    try {
+      showReceipt(await checkReceipt());
+    } catch(error) {
+      if(separate.hidden) receipt.textContent=!navigator.onLine ? label("offline") :
+        error instanceof TypeError ? label("unknown") : error.message;
+    }
+    finally {receipt.hidden=false;check.disabled=false;}
+  };
   const refreshSummary=()=>{
     const file=form.elements.reference.files[0];
+    const missing=!!(!file && saved(key+":file",false));
+    discard.hidden=!missing;
+    fileInput.setCustomValidity(missing?label("reattach"):"");
     const parts=sample?[label("policy")]:lines.map(get=>{const x=get();return [x.id,x.option,x.quantity+" "+unitLabel(x.unit)].filter(Boolean).join(" / ");});
     summary.textContent=[lines.length?label("basket")+" ("+lines.length+")":t("form.general","General inquiry"),...parts,file?.name || (saved(key+":file",false)?label("reattach"):"")].filter(Boolean).join(" · ");
   };
-  form.elements.reference.onchange=()=>save(key+":file",!!form.elements.reference.files.length);
+  fileInput.onchange=()=>{if(fileInput.files.length) save(key+":file",true);refreshSummary();};
   form.addEventListener("input",refreshSummary);
   form.addEventListener("change",refreshSummary);
   form.addEventListener("reset",()=>queueMicrotask(refreshSummary));
   refreshSummary();
   return {
     async prepare(body) {
+      if(!separate.hidden) throw Error(label("separate"));
+      if(!navigator.onLine) throw Error(label("offline"));
       body.intent=sample?"sample":lines.length?"quote":"general";
       body.phone=form.elements.phone.value.trim();
       if (lines.length) {
@@ -960,13 +1113,42 @@ function inquiryFields(form,product) {
       if (crypto.subtle && crypto.randomUUID) {
         const digest = new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(payload)));
         const fingerprint = Array.from(digest).join(".");
-        if (retry?.fingerprint!==fingerprint) retry={fingerprint,id:crypto.randomUUID()};
+        if(expired()) {
+          const number=await checkReceipt();
+          showReceipt(number);
+          if(!number) {
+            separate.hidden=false;
+            receipt.textContent=label("stale");
+          }
+          throw Error("");
+        }
+        if(retry && retry.fingerprint!==fingerprint) {
+          // A changed attachment or draft must not silently become a second inquiry.
+          const number=await checkReceipt();
+          if(number) {
+            showReceipt(number);
+            throw Error("");
+          }
+        }
+        const {entry,shared}=await reserveInquiry(fingerprint,retry,sendSeparately);
+        sendSeparately=false;
+        retry={...entry,email:body.email};
+        check.hidden=false;
         body.requestId=retry.id;
         save(retryKey,retry);
+        if(shared) {
+          const number=await checkReceipt();
+          if(number) {
+            showReceipt(number);
+            throw Error("");
+          }
+        }
       }
     },
     clear() {
       retry=null;
+      check.hidden=receipt.hidden=separate.hidden=true;
+      submit.hidden=false;
       save(key+":file",null);
       save(retryKey,null);
       save(key,null);
@@ -1094,9 +1276,10 @@ function specName(name) {
 
 function localProduct(p) {
   const values = new Map((p.translations||[]).filter(t=>t.lang===document.documentElement.lang).map(t=>[t.field,t.value]));
-  if (!values.size) return p;
+  const ambiguous=p.specs?.some(([k,v])=>k==="Width" && v==="1m,1.22m .1.25m");
+  if (!values.size && !ambiguous) return p;
   return {...p,title:values.get("Title")||p.title,translatedDescription:values.get("Description"),
-    specs:p.specs.map(([k,v])=>[k,values.get(k)||v])};
+    specs:p.specs.map(([k,v])=>[k,values.get(k)||(k==="Width" && ambiguous ? label("confirmWidth") : v)])};
 }
 
 function metadata() {

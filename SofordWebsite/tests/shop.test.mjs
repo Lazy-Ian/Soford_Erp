@@ -93,3 +93,30 @@ test("area estimate rounds to whole square metres and respects MOQ",()=>{
   assert.equal(areaQuantity(10.01,"m²",1),11);
   for(const n of [NaN,Infinity,-1,0,2147483648]) assert.equal(areaQuantity(n,"m²",1),null);
 });
+
+test("area parsing follows the chosen language and rejects malformed groups",()=>{
+  const {parseArea}=setup();
+  for (const [value,lang] of [["3,500.5","en"],["3.500,5","de"],["3 500,5","fr"],["٣٬٥٠٠٫٥","ar"],["3500,5","pt"]])
+    assert.equal(parseArea(value,lang),3500.5);
+  for (const invalid of ["35,00","3,,500","3,500,","0,005","1.2.3","-5","1e9"])
+    assert.ok(Number.isNaN(parseArea(invalid,"en")));
+});
+
+test("tab recovery retains only digest, time and ID and honors expiry",async()=>{
+  const ctx=setup();
+  let cache=null, n=0;
+  ctx.SITE={inquiryEndpoint:"/public/inquiries"};
+  ctx.crypto={randomUUID:()=>String(++n)};
+  ctx.localStorage={getItem:()=>cache,setItem:(_,v)=>{cache=v;}};
+  const first=await ctx.reserveInquiry("digest",null,false);
+  const shared=await ctx.reserveInquiry("digest",null,false);
+  assert.equal(first.entry.id,shared.entry.id);
+  assert.equal(shared.shared,true);
+  assert.deepEqual(Object.keys(JSON.parse(cache)[0]).sort(),["at","fingerprint","id"]);
+  const fresh=await ctx.reserveInquiry("digest",null,true);
+  assert.notEqual(fresh.entry.id,shared.entry.id);
+  cache=JSON.stringify([{...fresh.entry,at:1}]);
+  assert.notEqual((await ctx.reserveInquiry("digest",null,false)).entry.id,fresh.entry.id);
+  ctx.localStorage.getItem=()=>{throw Error("private")};
+  assert.equal((await ctx.reserveInquiry("digest",fresh.entry,false)).entry.id,fresh.entry.id);
+});

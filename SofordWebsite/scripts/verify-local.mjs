@@ -97,11 +97,24 @@ try {
   await page.waitForSelector(".pd-nav");
   if(await page.locator(".area-tool").count()){
     await page.click(".area-tool summary");
-    await page.fill(".area-tool input","3500");
+    await page.fill(".area-tool input","3,500");
     await page.selectOption(".area-tool select","ft²");
     await page.click(".area-tool button");
-    const qty=page.locator(".basket-row input[type=number]");
-    assert.equal(Number(await qty.inputValue()),Math.max(326,Number(await qty.getAttribute("min"))));
+    const qty=page.locator("#inquiry .basket-row input[type=number]");
+    const expected=Math.max(326,Number(await qty.getAttribute("min")));
+    assert.equal(Number(await qty.inputValue()),expected);
+    await page.fill('.basket-row [maxlength="300"]',"blue only");
+    await page.click(".pd-actions [data-add]");
+    assert.equal(Number(await page.inputValue('dialog .basket-row [type="number"]')),expected);
+    assert.equal(await page.inputValue('dialog .basket-row [maxlength="300"]'),"blue only");
+    await page.keyboard.press("Escape");
+    await page.locator("dialog.comparison").waitFor({state:"detached"});
+    await qty.fill("");
+    if (await page.locator("#inquiry .form-actions a").count()) {
+      await page.click("#inquiry .form-actions a");
+      assert.equal(await page.locator("dialog[open]").count(),0);
+    }
+    await qty.fill(String(expected));
   }
   await page.evaluate(()=>{window.print=()=>{};});
   await page.locator(".pd-actions + button").click();
@@ -109,6 +122,28 @@ try {
   assert.equal(await page.locator(".spec-print .pd-buy").count(),1);
   await page.evaluate(()=>window.dispatchEvent(new Event("afterprint")));
   assert.equal(await page.locator(".spec-print").count(),0);
+  await page.setViewportSize({width:844,height:390});
+  await page.goto(new URL("products.html?lang=en",base).href);
+  for(const i of [0,1]) await page.locator("[data-grid] [data-pick]").nth(i).check();
+  await page.locator(".compare-bar button").first().click();
+  await page.waitForSelector(".compare-scroll");
+  await page.keyboard.press("Escape");
+  for(const [width,height,lang] of [[320,640,"de"],[390,844,"ar"],[1366,720,"en"]]){
+    await page.setViewportSize({width,height});
+    await page.goto(new URL(pages[2]+"&lang="+lang,base).href);
+    await page.waitForSelector(".inline-compare");
+    assert.ok(await page.evaluate(()=>{
+      const bar=document.querySelector(".inline-compare").getBoundingClientRect();
+      return [...document.querySelectorAll(".pd-info h1,.pd-buy,.pd-actions")].every(el=>{
+        const r=el.getBoundingClientRect();
+        return bar.bottom<=r.top || r.bottom<=bar.top;
+      });
+    }));
+    if(width===1366) assert.ok(await page.locator(".pd-actions .btn-primary").evaluate(el=>{
+      const r=el.getBoundingClientRect();
+      return r.bottom<=innerHeight && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    }));
+  }
   assert.deepEqual(errors,[]);
   console.log(count+" layouts passed");
 } finally {

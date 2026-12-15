@@ -726,6 +726,18 @@ public static class ApiEndpoints
     {
         product.WebsiteChangesForList = product.HasWebsiteChanges;
         product.WebsiteIdForList = product.WebsitePublicId;
+        if (product.WebsitePublication?.Product is { } live)
+        {
+            var changes = new List<string>();
+            if (live.Moq != product.MinimumOrderQuantity) changes.Add("起订量");
+            if (live.Unit != product.Unit) changes.Add("单位");
+            if (live.LeadTimeDays != product.LeadTimeDays) changes.Add("交期");
+            if (live.Currency != product.Currency) changes.Add("币种");
+            var tiers = product.TieredPrices.OrderBy(t => t.Quantity).ToArray();
+            if (!live.Tiers.SequenceEqual(tiers)) changes.Add("阶梯价");
+            if (tiers.Length == 0 && (live.PriceMin != product.Price || live.PriceMax != product.Price)) changes.Add("单价");
+            product.WebsiteTermsChanged = changes.ToArray();
+        }
         product.WebsitePublication = null;
         product.HasDescription = !string.IsNullOrWhiteSpace(product.Description);
         product.Description = "";

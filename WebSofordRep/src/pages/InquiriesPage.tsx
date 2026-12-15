@@ -145,6 +145,7 @@ function InquiryDialog({ inquiry, onClose, onSaved }: { inquiry: Inquiry; onClos
     ['电话', inquiry.phone],
     ['产品', inquiry.product],
     ['官网商品 ID', inquiry.productId],
+    ['买家类型', inquiry.buyerType === 'distributor' ? '经销商' : inquiry.buyerType === 'contractor' ? '承包商' : inquiry.buyerType === 'project' ? '项目业主' : '未填写'],
     ['意图', inquiry.intent === 'sample' ? '咨询样品政策' : inquiry.intent === 'quote' ? '商品报价' : inquiry.intent === 'general' ? '其他咨询' : '历史留言'],
     ['编号', inquiry.number ?? inquiry.id],
     ['数量', inquiry.quantity],

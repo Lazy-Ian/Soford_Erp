@@ -40,6 +40,7 @@ export type ProductDraft = {
 
 export type Product = ProductDraft & {
   hasDescription?: boolean
+  websiteTermsChanged?: string[]
   websitePublicId?: string | null
   websiteSyncedAt?: string | null
   websiteSyncedBy?: string | null
@@ -215,6 +216,7 @@ export type ListingSuggestion = { title: string; keywords: string[]; notes: stri
 export type Features = { aiSuggestions: boolean }
 export type InquiryStatus = 'New' | 'Replied' | 'Closed' | 'Spam'
 export type Inquiry = {
+  buyerType?: string
   intent?: string
   number?: string
   hasImage?: boolean

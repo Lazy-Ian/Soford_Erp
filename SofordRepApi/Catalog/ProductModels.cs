@@ -116,6 +116,9 @@ public sealed class ProductRecord
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? HasDescription { get; internal set; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? WebsiteTermsChanged { get; internal set; }
+
     internal bool? WebsiteChangesForList { get; set; }
     internal string? WebsiteIdForList { get; set; }
     public string? WebsitePublicId => WebsiteIdForList ?? WebsitePublication?.Product.Id;
