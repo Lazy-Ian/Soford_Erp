@@ -51,6 +51,22 @@ try {
       }
     }
   }
+  for (const width of [1851,390]) {
+    await page.setViewportSize({width,height:858});
+    await page.goto(new URL("products.html?cat=gym-tiles",base).href);
+    await page.waitForSelector("[data-grid] .card");
+    const stable = await page.evaluate(async()=>{
+      const header = document.querySelector(".site-header");
+      const height = header.offsetHeight;
+      window.scrollTo({top:12,behavior:"instant"});
+      for (let frame=0;frame<30;frame++) {
+        await new Promise(requestAnimationFrame);
+        if (scrollY!==12 || header.offsetHeight!==height) return false;
+      }
+      return true;
+    });
+    assert.ok(stable,"Header moved after small scroll at "+width);
+  }
   await page.setViewportSize({width:1440,height:900});
   await page.goto(new URL("products.html?lang=en",base).href);
   await page.locator(".mega-line").first().waitFor({state:"attached"});

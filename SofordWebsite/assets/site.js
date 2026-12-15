@@ -539,10 +539,6 @@ async function renderProduct() {
 
 /* ---------- Header ---------- */
 
-const header = document.querySelector(".site-header");
-const onScroll = () => header?.classList.toggle("scrolled", scrollY > 8);
-addEventListener("scroll", onScroll, { passive: true });
-onScroll();
 const toggle = document.querySelector(".menu-toggle");
 const nav = document.querySelector(".nav");
 toggle?.addEventListener("click", () => {
