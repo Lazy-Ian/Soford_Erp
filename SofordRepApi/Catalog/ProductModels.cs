@@ -113,6 +113,9 @@ public sealed class ProductRecord
     public DateTimeOffset? WebsiteSyncedAt { get; set; }
     public string? WebsiteSyncedBy { get; set; }
     public string? WebsiteSourceHash { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? HasDescription { get; internal set; }
+
     internal bool? WebsiteChangesForList { get; set; }
     internal string? WebsiteIdForList { get; set; }
     public string? WebsitePublicId => WebsiteIdForList ?? WebsitePublication?.Product.Id;

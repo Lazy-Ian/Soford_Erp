@@ -160,7 +160,11 @@ public class EndpointTests : IClassFixture<ErpFactory>
     {
         var (_, op, mine, foreign, otherAccount, _) = await SeedAsync();
 
+        await _factory.Services.GetRequiredService<ProductRepository>().UpdateAsync(mine, p => p.Description = "Full product description");
         var list = await op.GetFromJsonAsync<JsonElement[]>("/api/catalog/products", Json);
+        var summary = list!.Single(x => x.GetProperty("id").GetGuid() == mine);
+        Assert.True(summary.GetProperty("hasDescription").GetBoolean());
+        Assert.Equal("", summary.GetProperty("description").GetString());
         Assert.Contains(list!, x => x.GetProperty("id").GetGuid() == mine);
         Assert.DoesNotContain(list!, x => x.GetProperty("id").GetGuid() == foreign);
 

@@ -727,6 +727,7 @@ public static class ApiEndpoints
         product.WebsiteChangesForList = product.HasWebsiteChanges;
         product.WebsiteIdForList = product.WebsitePublicId;
         product.WebsitePublication = null;
+        product.HasDescription = !string.IsNullOrWhiteSpace(product.Description);
         product.Description = "";
         return product;
     }

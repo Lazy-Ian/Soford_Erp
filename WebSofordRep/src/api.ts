@@ -39,6 +39,7 @@ export type ProductDraft = {
 }
 
 export type Product = ProductDraft & {
+  hasDescription?: boolean
   websitePublicId?: string | null
   websiteSyncedAt?: string | null
   websiteSyncedBy?: string | null

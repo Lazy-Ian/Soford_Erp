@@ -85,6 +85,30 @@ try {
       await page.waitForFunction(hash=>document.querySelector(".pd-nav .current")?.hash===hash,await link.getAttribute("href"));
     }
   }
+  await page.goto(new URL("index.html?lang=zh",base).href);
+  const category=page.locator(".hero-categories a").first();
+  await category.click();
+  await page.waitForSelector(".compare-bar",{state:"attached"});
+  const canonical=new URL(await page.getAttribute('link[rel="canonical"]',"href"));
+  assert.ok(canonical.searchParams.get("cat"));
+  assert.equal(canonical.searchParams.get("lang"),"zh");
+  assert.equal(await page.locator('script[type="application/ld+json"]').count(),2);
+  await page.goto(new URL(pages[2],base).href);
+  await page.waitForSelector(".pd-nav");
+  if(await page.locator(".area-tool").count()){
+    await page.click(".area-tool summary");
+    await page.fill(".area-tool input","3500");
+    await page.selectOption(".area-tool select","ft²");
+    await page.click(".area-tool button");
+    const qty=page.locator(".basket-row input[type=number]");
+    assert.equal(Number(await qty.inputValue()),Math.max(326,Number(await qty.getAttribute("min"))));
+  }
+  await page.evaluate(()=>{window.print=()=>{};});
+  await page.locator(".pd-actions + button").click();
+  assert.equal(await page.locator(".spec-print input,.spec-print textarea").count(),0);
+  assert.equal(await page.locator(".spec-print .pd-buy").count(),1);
+  await page.evaluate(()=>window.dispatchEvent(new Event("afterprint")));
+  assert.equal(await page.locator(".spec-print").count(),0);
   assert.deepEqual(errors,[]);
   console.log(count+" layouts passed");
 } finally {

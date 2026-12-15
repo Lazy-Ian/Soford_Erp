@@ -74,3 +74,22 @@ test("translated product does not mutate the published snapshot", () => {
   context.document.documentElement.lang="de";
   assert.equal(context.localProduct(p),p);
 });
+
+test("high density cards respect data saver and preserve unrelated image URLs", () => {
+  const ctx = setup();
+  ctx.devicePixelRatio = 3;
+  assert.equal(ctx.cardImageWidth(),500);
+  ctx.navigator = {connection:{saveData:true}};
+  assert.equal(ctx.cardImageWidth(),350);
+  ctx.navigator.connection = {effectiveType:"2g"};
+  assert.equal(ctx.cardImageWidth(),350);
+  assert.equal(ctx.thumbUrl("https://example.test/photo.jpg",500),"https://example.test/photo.jpg");
+});
+
+test("area estimate rounds to whole square metres and respects MOQ",()=>{
+  const {areaQuantity}=setup();
+  assert.equal(areaQuantity(1000,"ft²",10),93);
+  assert.equal(areaQuantity(4.1,"m²",8),8);
+  assert.equal(areaQuantity(10.01,"m²",1),11);
+  for(const n of [NaN,Infinity,-1,0,2147483648]) assert.equal(areaQuantity(n,"m²",1),null);
+});

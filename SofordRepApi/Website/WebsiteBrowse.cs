@@ -39,6 +39,14 @@ public static class WebsiteBrowse
             "turf" => "grass", "rubbr" => "rubber", "mats" => "mat", "tiles" => "tile",
             "grass" or "rubber" => m.Value, _ => "mm"
         }), "$1$2");
+    // Avoid substring matches such as "material" for mat or "commercial" for mm.
+    private static bool MatchesTerm(string text, string term) => term switch
+    {
+        "mat" => Regex.IsMatch(text, @"(?<![a-z])mat(?:ting)?(?![a-z])"),
+        "mm" => Regex.IsMatch(text, @"(?<![a-z])mm(?=x[0-9]|[^a-z]|$)"),
+        _ => text.Contains(term, StringComparison.Ordinal)
+    };
+
     private static string Spec(WebsiteProduct p, string name) => p.Specs.FirstOrDefault(row => row[0] == name)?[1] ?? "";
 
     private static IEnumerable<decimal> Thickness(WebsiteProduct product)
@@ -74,7 +82,7 @@ public static class WebsiteBrowse
             if (fields.Any(f => !Normalize(Spec(p, f.Name)).Contains(f.Value))) return false;
             if (terms.Length == 0) return true;
             var haystack = Normalize(string.Join(" ", new[] { p.Title }.Concat(p.Translations.Where(t=>t.Field=="Title").Select(t=>t.Value)).Concat(p.Keywords).Concat(p.Specs.Select(x => x[1]))));
-            return terms.All(term => haystack.Contains(term, StringComparison.Ordinal));
+            return terms.All(term => MatchesTerm(haystack, term));
         });
         return query["sort"].ToString() switch
         {

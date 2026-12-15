@@ -1,3 +1,4 @@
+import { websiteReview } from './websiteReview'
 import { useCallback, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, CheckCircle2, Code2, ImageUp, ListChecks, Plus, Sparkles, Trash2, Wand2 } from 'lucide-react'
 import { api, errorText, post, type CategoryAttributeSet, type Features, type ListingSuggestion, type Product, type ProductDraft } from '../api'
@@ -61,6 +62,7 @@ export function ProductEditor({ product, saving, onClose, onSave }: {
   const { notify, alibaba } = useApp()
   const initial = toDraft(product)
   const [form, setForm] = useState<ProductDraft>(initial)
+  const review = websiteReview(form)
   const [keywordText, setKeywordText] = useState(initial.keywords.join('; '))
   const [attributes, setAttributes] = useState<AttributeRow[]>(Object.entries(initial.attributes).map(([name, value]) => ({ name, value })))
   const [categorySet, setCategorySet] = useState<CategoryAttributeSet | null>(null)
@@ -272,6 +274,8 @@ export function ProductEditor({ product, saving, onClose, onSave }: {
 
         <fieldset>
           <legend>类目与属性</legend>
+          <p className="muted">官网资料完整度 {review.score}% · 按标题、主图、详情、起订量、单位、交期和价格计算，仅供核对。</p>
+          {review.notes.map(note => <p key={note} className="warn">{note}</p>)}
           <div className="grid four">
             <label>官网分类（同步后生效）
               <select value={form.websiteCategory ?? ''} onChange={(e) => set('websiteCategory', e.target.value)}>

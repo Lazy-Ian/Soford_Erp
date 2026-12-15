@@ -21,7 +21,11 @@ public static class WebsiteSeo
             http.Response.Headers.CacheControl = "no-cache";
             var root = Root(config);
             XNamespace ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
-            var urls = new[] { "", "products.html" }.Concat((await catalog.ListAsync()).Select(p=>"product.html?id="+p.Id));
+            var products = await catalog.ListAsync();
+            var urls = new[] { "", "products.html" }
+                .Concat(products.Select(p => p.Category).Where(WebsiteCatalogProjection.ValidCategory)
+                    .Distinct().Select(category => "products.html?cat=" + category))
+                .Concat(products.Select(p => "product.html?id=" + p.Id));
             var xml = new XElement(ns+"urlset", urls.Select(u=>new XElement(ns+"url",new XElement(ns+"loc",root+u))));
             return Results.Text(xml.ToString(), "application/xml");
         }).AllowAnonymous();

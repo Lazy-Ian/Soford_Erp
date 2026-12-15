@@ -141,7 +141,7 @@ const money = (n, currency = "USD") => {
 const priceText = (p) =>
   !priced(p) ? t("pd.quote","Request a quote") : p.priceMin === p.priceMax ? money(p.priceMin, currencyOf(p)) : `${money(p.priceMin, currencyOf(p))}–${money(p.priceMax, currencyOf(p))}`;
 const spec = (p, label) => p.specs.find(([k]) => k === label)?.[1];
-const leadTimeText = (p) => p.leadTimeDays > 0 ? localNumber(p.leadTimeDays) : t("pd.confirmLead", "Please confirm");
+const leadTimeText = (p) => p.leadTimeDays > 0 ? localNumber(p.leadTimeDays) : typeof label==="function" ? label("confirmLead") : t("pd.confirmLead","Please confirm");
 const comparePrice = (a, b) => currencyOf(a).localeCompare(currencyOf(b)) || a.unit.localeCompare(b.unit) || a.priceMin - b.priceMin;
 
 function thicknessNumbers(raw) {
@@ -194,7 +194,7 @@ function fromPrice(items) {
   return `${money(min, currencyOf(first))} / ${unitLabel(first.unit)}`;
 }
 
-function cardHtml(p) {
+function cardHtml(p, previewWidth = 350) {
   const cat = categoryOf(p.category);
   const bits = [catName(cat)];
   if (typeof block==="function" && block("product",p.id)?.title) bits.unshift(block("product",p.id).title);
@@ -207,7 +207,7 @@ function cardHtml(p) {
   return `
     <article class="card" data-id="${escapeHtml(p.id)}">
       <a class="card-open" href="product.html?id=${encodeURIComponent(p.id)}">
-        <div class="card-img"><img width="480" height="360" data-fallback="${escapeHtml(p.images[0])}" src="${escapeHtml(typeof thumbUrl==="function"?thumbUrl(p.images[0],350):p.images[0])}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></div>
+        <div class="card-img"><img width="480" height="360" data-fallback="${escapeHtml(p.images[0])}" src="${escapeHtml(typeof thumbUrl==="function"?thumbUrl(p.images[0],previewWidth === 500 ? 500 : 350):p.images[0])}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></div>
         <div class="card-body">
           <span class="card-tag">${escapeHtml(bits.join(" · "))}</span>
           <h3 dir="auto">${escapeHtml(shortTitle(p.title))}</h3>
@@ -522,7 +522,7 @@ async function renderProduct() {
       ${p.translatedDescription ? `<p>${escapeHtml(p.translatedDescription)}</p>` : ""}
       ${detailText ? `<div class="pd-html">${detailText}</div>` : `<p class="pd-empty">${escapeHtml(t("pd.noDetail", "The full description is not available here. Send an inquiry and we will share the data sheet."))}</p>`}
     </section>
-    ${related.length ? `<section class="pd-related"><h2>${escapeHtml(t("pd.related", "More in this line"))}</h2><div class="grid">${related.map(cardHtml).join("")}</div></section>` : ""}
+    ${related.length ? `<section class="pd-related"><h2>${escapeHtml(t("pd.related", "More in this line"))}</h2><div class="grid">${related.map(p=>cardHtml(p)).join("")}</div></section>` : ""}
     <section class="pd-inquiry-block" id="inquiry">${inquiryPanel(p)}</section>`;
   gallery(root,p);
   productExtras(root,p);
@@ -681,7 +681,7 @@ function applyTerms(terms) {
   set("sample", terms.sample);
   set("warranty", terms.warranty);
   set("payment", terms.payment);
-  set("leadTime", terms.leadTime || t("pd.confirmLead","Please confirm"));
+  set("leadTime", terms.leadTime || label("confirmLead"));
   set("tradeTerms", terms.tradeTerms);
   const lead = [String(terms.leadTime || "").trim(),label("timing")].filter(Boolean).join(" · ");
   const trade = String(terms.tradeTerms || "").trim();
@@ -702,7 +702,7 @@ function applyTerms(terms) {
   if (terms.warranty) {
     document.querySelectorAll('.cert-row').forEach((el) => { el.hidden = true; });
     replaceCopy("app.garden.metric", terms.warranty);
-    replaceCopy("stats.tested", t("stats.warranty", "Certification & warranty"));
+    replaceCopy("stats.tested", label("warranty"));
   }
   if (terms.sample || trade) replaceCopy("hero.proof", [trade || t("step.6.body", ""), terms.sample || t("faq.3.a", "")].filter(Boolean).join(" · "));
   if (lead) replaceCopy("stats.lead", t("pd.lead", "Lead time"));
@@ -785,7 +785,8 @@ function renderHome() {
     if (!pick && i) heroImgs[i].hidden = true;
     if (heroImgs[i] && pick) {
       const img = heroImgs[i];
-      img.src = pick.images[0];
+      img.dataset.fallback=pick.images[0];
+      img.src=i ? thumbUrl(pick.images[0],350) : safeHttpUrl(publicProfile?.heroImage) || pick.images[0];
       img.alt = catName(categoryOf(id));
       if (i) {
         img.tabIndex = 0;
@@ -809,7 +810,7 @@ function renderHome() {
     const items = inCategory(cat);
     const pick = items[index] || items[0];
     const img = el.querySelector("img");
-    if (img && pick) img.src = pick.images[0];
+    if (img && pick) { img.dataset.fallback=pick.images[0]; img.src=thumbUrl(pick.images[0],500); }
   });
 
   document.querySelector("[data-cats]").innerHTML = CATEGORIES.map((c) => {
@@ -835,7 +836,7 @@ function renderHome() {
   const featured = Object.entries(featuredPlan).flatMap(([id, n]) => inCategory(id).slice(0, n));
   document.querySelector("[data-featured]").innerHTML = catalogError
     ? `<div class="empty"><p>${escapeHtml(catalogError)}</p></div>`
-    : featured.map(cardHtml).join("");
+    : featured.map(p=>cardHtml(p)).join("");
 
   // Inquiry form, optionally prefilled from a product dialog link.
   const form = document.querySelector("#inquiry");
@@ -1062,6 +1063,8 @@ function renderCatalog() {
     const cat = categoryOf(state.cat);
     heading.textContent = cat ? catName(cat) : t("catalog.all","All products");
     sub.textContent = cat ? catBlurb(cat) : t("catalog.subAll","");
+    document.title = heading.textContent+" — Soford";
+    document.querySelector('meta[name="description"]').content = sub.textContent || heading.textContent;
     for (const group of [list,categories])
       group.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.cat === state.cat));
     if (categories.clientWidth) {
@@ -1115,7 +1118,7 @@ function renderCatalog() {
       if (!rows.length && offset && !append) return render();
       state.shown = offset + rows.length;
       if (!append) grid.replaceChildren();
-      grid.insertAdjacentHTML("beforeend",rows.map(cardHtml).join(""));
+      grid.insertAdjacentHTML("beforeend",rows.map(p=>cardHtml(p)).join(""));
       if (!total) {
         grid.innerHTML = `<div class="empty">${tf("catalog.empty","No matches",{q:escapeHtml(state.q || heading.textContent)})}<p><button class="btn btn-line">${label("clear")}</button></p></div>`;
         grid.querySelector("button").onclick = () => panel.querySelector(".btn-line").click();
@@ -1141,6 +1144,7 @@ function renderCatalog() {
         if (total > state.shown) progress.append(button(Math.floor(state.shown/PAGE)+1+" ›",state.shown));
       }
       history.replaceState({shown:state.shown-first, y:initial ? history.state?.y : 0}, "", url);
+      if (!append) metadata();
       if (initial && history.state.y) window.scrollTo({top:history.state.y,behavior:"instant"});
       updateComparison();
     } catch {

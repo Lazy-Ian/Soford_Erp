@@ -9,9 +9,10 @@ import { BatchResultDialog, Modal, Pagination, Pill, Spinner } from '../componen
 import { hashFilter, useApp } from '../context'
 import { useInitialLoad } from '../hooks'
 import { downloadUrl, formatDate, formatPrice, jobKindLabel, jobStatusLabel, publishStateLabel, publishStateTone } from '../format'
+import { websiteReview } from './websiteReview'
 import { ProductEditor } from './ProductEditor'
 
-type Filter = 'all' | 'incomplete' | 'ready' | 'needs-content' | 'changes' | 'missing' | 'few-keywords' | 'website-changes' | 'website-visible' | 'website-hidden' | PublishState
+type Filter = 'website-review' | 'all' | 'incomplete' | 'ready' | 'needs-content' | 'changes' | 'missing' | 'few-keywords' | 'website-changes' | 'website-visible' | 'website-hidden' | PublishState
 
 const filters: { key: Filter; label: string }[] = [
   { key: 'all', label: '全部' },
@@ -23,6 +24,7 @@ const filters: { key: Filter; label: string }[] = [
   { key: 'changes', label: '有未发布修改' },
   { key: 'incomplete', label: '新品待完善' },
   { key: 'ready', label: '新品可发布' },
+  { key: 'website-review', label: '官网资料待核对' },
   { key: 'website-changes', label: '官网待同步' },
   { key: 'website-visible', label: '官网已展示' },
   { key: 'website-hidden', label: '官网未展示' },
@@ -53,6 +55,7 @@ function matchesFilter(item: Product, filter: Filter) {
     case 'changes': return !!item.hasUnpublishedChanges
     case 'missing': return item.remoteStatus === 'missing'
     case 'few-keywords': return published && item.keywords.length < 3
+    case 'website-review': return websiteReview(item).notes.length > 0
     case 'website-changes': return !!item.hasWebsiteChanges
     case 'website-visible': return !!item.websitePublicId
     case 'website-hidden': return !item.websitePublicId
@@ -586,6 +589,7 @@ export function ProductsPage() {
           </thead>
           <tbody>
             {visible.map((item) => {
+              const review = websiteReview(item)
               const blockers = item.qualityIssues.filter((x) => x.severity === 'Blocker').length
               const variants = item.remoteSkuCount && item.remoteSkuCount > 1 ? item.remoteSkuCount : 0
               const warnings = item.qualityIssues.filter((x) => x.severity === 'Warning').length
@@ -634,6 +638,8 @@ export function ProductsPage() {
                   </td>
                   <td className="col-state">
                     <Pill tone={item.websitePublicId ? item.hasWebsiteChanges ? 'warn' : 'good' : 'neutral'}>{item.websitePublicId ? item.hasWebsiteChanges ? '待同步修改' : '已同步' : '未展示'}</Pill>
+                    <small className="muted">资料完整度 {review.score}%</small>
+                    {review.notes.map(note => <small key={note} className="warn">{note}</small>)}
                     {item.websiteSyncedAt && <small className="muted">{formatDate(item.websiteSyncedAt)}</small>}
                     {item.websitePublicId && <a className="link" href={websiteLink(item.websitePublicId)} target="_blank" rel="noopener noreferrer">查看官网</a>}
                   </td>

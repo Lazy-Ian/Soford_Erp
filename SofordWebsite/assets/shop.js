@@ -1,5 +1,13 @@
 // Shared shopping controls. Product data stays in the published catalog.
 const shopLabels = {
+  confirmLead:["On request","按单确认","A consultar","Sob consulta","Sur demande","Auf Anfrage","По запросу","عند الطلب"],
+  printSpecs:["Print / save PDF","打印或保存 PDF","Imprimir / guardar PDF","Imprimir / salvar PDF","Imprimer / enregistrer en PDF","Drucken / PDF speichern","Печать / сохранить PDF","طباعة أو حفظ PDF"],
+  evidence:["View document","查看资料","Ver documento","Ver documento","Voir le document","Dokument ansehen","Открыть документ","عرض المستند"],
+  warranty:["Certification & warranty","认证与质保","Certificación y garantía","Certificação e garantia","Certification et garantie","Zertifizierung und Garantie","Сертификация и гарантия","الشهادات والضمان"],
+  area:["Project area","项目面积","Área del proyecto","Área do projeto","Surface du projet","Projektfläche","Площадь проекта","مساحة المشروع"],
+  applyArea:["Use order quantity","使用建议订购量","Aplicar cantidad","Aplicar quantidade","Appliquer la quantité","Menge übernehmen","Применить количество","اعتماد الكمية"],
+  subtotal:["Goods estimate · freight excluded","预估货值 · 不含运费","Importe sin transporte","Valor sem frete","Estimation hors transport","Warenwert ohne Versand","Стоимость без доставки","تقدير دون الشحن"],
+  rounded:["Rounded up to whole m² and minimum order","按整平方米向上取整，至少满足起订量","Redondeo al m² superior y pedido mínimo","Arredondado para cima, respeitando o mínimo","Arrondi au m² supérieur avec minimum de commande","Auf volle m² und Mindestmenge aufgerundet","Округление вверх до целых м² с учётом минимума","تقريب لأعلى بالمتر المربع مع مراعاة الحد الأدنى"],
   timing:["Confirm lead time by product and quantity","交期按产品和数量确认","Confirmar plazo según producto y cantidad","Confirmar prazo por produto e quantidade","Délai à confirmer selon produit et quantité","Lieferzeit je Produkt und Menge bestätigen","Срок зависит от товара и количества","تأكيد المدة حسب المنتج والكمية"],
   indicative:["Indicative price · confirm by quantity","参考价 · 按数量确认","Precio orientativo según cantidad","Preço indicativo conforme quantidade","Prix indicatif selon quantité","Richtpreis je nach Menge","Ориентир цены зависит от объёма","سعر تقديري حسب الكمية"],
   policy:["Sample policy · no bulk order","咨询样品政策 · 非大货订单","Consultar muestras","Consultar amostras","Demande d’échantillon","Musteranfrage","Запрос образца","طلب عينة"],
@@ -305,7 +313,7 @@ function shopping() {
   }
   const recent = recentIds.filter(x=>x!==id).map(x=>byId.get(x)).filter(Boolean);
   if (recent.length && document.body.dataset.page !== "home") {
-    document.querySelector("main").insertAdjacentHTML("beforeend",`<section class="wrap recent"><h2>${label("recent")}</h2><div class="grid">${recent.map(cardHtml).join("")}</div></section>`);
+    document.querySelector("main").insertAdjacentHTML("beforeend",`<section class="wrap recent"><h2>${label("recent")}</h2><div class="grid">${recent.map(p=>cardHtml(p)).join("")}</div></section>`);
   }
   selection = selection.filter(id=>byId.has(id));
   collectionTools();
@@ -502,7 +510,7 @@ function collectionTools() {
       favorites = favorites.includes(id) ? favorites.filter(x=>x!==id) : [id,...favorites].slice(0,20);
       if (!favorites.includes(id) && btn.closest("dialog.comparison")) btn.closest(".card")?.remove();
     } else if (btn.hasAttribute("data-preview")) {
-      const box = modal(cardHtml(p),label("preview"),"preview-box");
+      const box = modal(cardHtml(p,cardImageWidth()),label("preview"),"preview-box");
       box.querySelector("[data-preview]").remove();
       const title=box.querySelector("h3");
       title.textContent=p.title;
@@ -606,6 +614,47 @@ function suggest(input) {
   input.parentElement.onfocusout = e=>{if(!input.parentElement.contains(e.relatedTarget)) hide();};
 }
 
+function areaQuantity(area,unit,moq) {
+  if (!Number.isFinite(area) || area<=0 || !["ft²","m²"].includes(unit)) return null;
+  const quantity=Math.max(Math.ceil(unit==="ft²"?area*0.09290304:area),moq,1);
+  return Number.isSafeInteger(quantity) && quantity<=2147483647 ? quantity : null;
+}
+
+function areaTool(qty,p,form) {
+  const tool=document.createElement("details");
+  tool.className="area-tool";
+  tool.innerHTML='<summary>'+label("area")+' · m² / ft²</summary><input type="text" inputmode="decimal"><select><option>m²</option><option>ft²</option></select><small></small><button type="button" class="btn btn-line"></button>';
+  const input=tool.querySelector("input"), units=tool.querySelector("select"), apply=tool.querySelector("button");
+  input.setAttribute("aria-label",label("area"));
+  units.setAttribute("aria-label","m² / ft²");
+  tool.querySelector("small").textContent=label("rounded");
+  const value=()=>{
+    const raw=input.value.trim().replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-1632)).replace(/[٫,]/,".");
+    return /^[0-9]+(?:\.[0-9]+)?$/.test(raw) ? areaQuantity(Number(raw),units.value,p.moq) : null;
+  };
+  const refresh=()=>{
+    const n=value();
+    apply.disabled=!n;
+    input.setCustomValidity(input.value.trim()?label("applyArea"):"");
+    apply.textContent=label("applyArea")+(n?" · "+localNumber(n)+" m²":"");
+  };
+  input.oninvalid=()=>{tool.open=true;};
+  input.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();apply.click();}};
+  tool.oninput=tool.onchange=refresh;
+  form.addEventListener("reset",()=>queueMicrotask(refresh));
+  apply.onclick=()=>{
+    if(!value()) return;
+    qty.value=value();
+    input.value="";
+    refresh();
+    qty.dispatchEvent(new Event("input",{bubbles:true}));
+    tool.open=false;
+    qty.focus();
+  };
+  refresh();
+  return tool;
+}
+
 function tierPrice(p,quantity) {
   if (!Number.isSafeInteger(quantity) || quantity<p.moq || !/^[A-Z]{3}$/.test(p.currency)) return null;
   const tier = p.tiers?.filter(x=>x.quantity<=quantity && x.price>0).at(-1);
@@ -648,12 +697,37 @@ function productExtras(root,p) {
     const output = document.createElement("output");
     input.oninput = ()=>{
       const price = tierPrice(p,input.valueAsNumber);
-      output.textContent = price ? money(price,p.currency)+" / "+unitLabel(p.unit) : t("pd.quote","Request a quote");
+      output.textContent = price ? money(price,p.currency)+" / "+unitLabel(p.unit)+" · "+label("subtotal")+" ≈ "+money(price*input.valueAsNumber,p.currency) : t("pd.quote","Request a quote");
     };
     input.oninput();
     tiers.append(input,output);
     actions.before(tiers);
   }
+  const print=document.createElement("button");
+  print.type="button";
+  print.className="btn btn-line";
+  print.textContent=label("printSpecs");
+  print.onclick=()=>{
+    document.querySelector(".spec-print")?.remove();
+    const sheet=document.createElement("section");
+    sheet.className="spec-print";
+    const title=document.createElement("h1");
+    title.textContent="Soford · "+p.title;
+    const source=document.createElement("p");
+    source.textContent=p.id+" · "+document.querySelector('link[rel="canonical"]').href;
+    sheet.append(title,source);
+    for(const selector of [".pd-main img",".pd-buy",".specs",".tiers"]) {
+      const node=root.querySelector(selector)?.cloneNode(true);
+      if(!node) continue;
+      node.querySelectorAll("input,output").forEach(el=>el.remove());
+      sheet.append(node);
+    }
+    sheet.append(conditions.cloneNode(true));
+    document.body.append(sheet);
+    window.addEventListener("afterprint",()=>sheet.remove(),{once:true});
+    window.print();
+  };
+  actions.after(print);
   const html = root.querySelector(".pd-html");
   if (!html) return;
   html.querySelectorAll("table").forEach(table=>{
@@ -821,6 +895,7 @@ function inquiryFields(form,product) {
       };
       group.append(remove);
     }
+    if (!sample && p.unit==="Square Meter") group.append(areaTool(qty,p,form));
     editor.append(group);
     lines.push(()=>({id:p.id,option:option.value,quantity:sample?0:Number(qty.value),unit:sample?"":p.unit,note:note.value}));
   }
@@ -854,7 +929,7 @@ function inquiryFields(form,product) {
   actions.before(summary);
   const refreshSummary=()=>{
     const file=form.elements.reference.files[0];
-    const parts=sample?[label("policy")]:lines.map(get=>{const x=get();return x.quantity+" "+unitLabel(x.unit);});
+    const parts=sample?[label("policy")]:lines.map(get=>{const x=get();return [x.id,x.option,x.quantity+" "+unitLabel(x.unit)].filter(Boolean).join(" / ");});
     summary.textContent=[lines.length?label("basket")+" ("+lines.length+")":t("form.general","General inquiry"),...parts,file?.name || (saved(key+":file",false)?label("reattach"):"")].filter(Boolean).join(" · ");
   };
   form.elements.reference.onchange=()=>save(key+":file",!!form.elements.reference.files.length);
@@ -931,6 +1006,17 @@ async function operations() {
     if (safeHttpUrl(item.image)) card.querySelector("img").src=item.image;
     card.parentElement.prepend(card);
   }
+  const shortcuts=document.createElement("nav");
+  shortcuts.className="hero-categories";
+  shortcuts.setAttribute("aria-label",t("nav.products","Products"));
+  for(const category of CATEGORIES) {
+    if(!groupInfo(category.id)?.count && !inCategory(category.id).length) continue;
+    const link=document.createElement("a");
+    link.href="products.html?cat="+category.id+"&lang="+document.documentElement.lang;
+    link.textContent=catName(category);
+    shortcuts.append(link);
+  }
+  if(shortcuts.childElementCount) document.querySelector(".hero-grid").append(shortcuts);
   const slides = blocks("banner").filter(b=>safeHttpUrl(b.image));
   if (slides.length) {
     const area=document.querySelector(".hero-visual");
@@ -982,7 +1068,8 @@ async function operations() {
         el.append(img);
       }
       if (safeHttpUrl(b.link)) {
-        const link=document.createElement("a");link.href=b.link;link.textContent=b.title||label("more");
+        const link=document.createElement("a");link.href=b.link;link.textContent=kind==="certificate"?label("evidence"):b.title||label("more");
+        link.target="_blank";link.rel="noopener noreferrer";
         el.append(link);
       }
       el.className="operation";
@@ -995,7 +1082,7 @@ async function operations() {
     const data=await fetchView("list",{limit:1,ids:ids.join(",")});
     const items=ids.map(id=>data.extra.find(p=>p.id===id)).filter(Boolean);
     items.forEach(p=>byId.set(p.id,p));
-    if(items.length) featured.innerHTML=items.map(cardHtml).join("");
+    if(items.length) featured.innerHTML=items.map(p=>cardHtml(p)).join("");
   } catch { /* Keep published category samples. */ }
 }
 
@@ -1025,6 +1112,8 @@ function metadata() {
   url.search="";url.hash="";
   if(page==="home") url.pathname=url.pathname.replace(/index\.html$/,"");
   if(product) url.searchParams.set("id",id);
+  const cat=page==="catalog" && categoryOf(new URL(location.href).searchParams.get("cat"));
+  if(cat) url.searchParams.set("cat",cat.id);
   const linkFor=l=>{
     const u=new URL(url);
     if(l!=="en") u.searchParams.set("lang",l);
@@ -1046,6 +1135,24 @@ function metadata() {
     add("meta",{property:"og:"+key,content});
   add("script",{type:"application/ld+json"}).textContent=JSON.stringify({"@context":"https://schema.org",
     "@type":product?"Product":page==="home"?"WebSite":"CollectionPage",name:product?.title||document.title,description,url:canonical,image});
+  if(product || cat) {
+    const crumbs=[[t("catalog.home","Home"),"index.html"],[t("nav.products","Products"),"products.html"]];
+    const category=cat || categoryOf(product.category);
+    if(category) crumbs.push([catName(category),"products.html?cat="+category.id]);
+    if(product) crumbs.push([product.title,"product.html?id="+encodeURIComponent(product.id)]);
+    const itemListElement=crumbs.map(([name,path],i)=>{
+      const item=new URL(path,url);
+      if(lang!=="en") item.searchParams.set("lang",lang);
+      return {"@type":"ListItem",position:i+1,name,item:item.href};
+    });
+    add("script",{type:"application/ld+json"}).textContent=JSON.stringify({"@context":"https://schema.org","@type":"BreadcrumbList",itemListElement});
+  }
+}
+
+function cardImageWidth() {
+  const network = globalThis.navigator?.connection;
+  if (network?.saveData || /^(slow-)?2g$/.test(network?.effectiveType)) return 350;
+  return globalThis.devicePixelRatio >= 2 ? 500 : 350;
 }
 
 function thumbUrl(url,width) {

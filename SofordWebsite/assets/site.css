@@ -819,3 +819,37 @@ body.typing :is(.dock,.compare-bar,.to-top) { display:none; }
   .pd-info .pd-buy b { font-size:14px; }
   .compare-scroll::before { content:"↔"; display:block; position:sticky; inset-inline-start:0; width:32px; }
 }
+
+
+.hero { background:radial-gradient(ellipse at 80% 18%,#244134 0,transparent 55%),#111a18; padding-block:clamp(28px,4vw,64px) 0; }
+.hero-grid { row-gap:clamp(18px,3vw,44px); }
+.hero .eyebrow { display:flex; align-items:center; gap:12px; }
+.hero .eyebrow::before { content:""; width:30px; border-top:2px solid currentColor; flex:none; }
+.hero-categories { grid-column:1/-1; display:flex; border-top:1px solid #ffffff38; overflow-x:auto; scrollbar-width:thin; }
+.hero-categories a { display:flex; gap:12px; align-items:center; flex:1; padding:18px 12px; text-decoration:none; font-weight:600; font-size:14px; min-width:fit-content; }
+.hero-categories a::after { content:"↗"; color:#99dd8d; }
+[dir=rtl] .hero-categories a::after { content:"↖"; }
+.hero-categories a:is(:hover,:focus-visible) { background:#ffffff12; color:#99dd8d; outline-offset:-3px; }
+.area-tool { flex-basis:100%; width:100%; font-size:14px; }
+.area-tool summary { cursor:pointer; color:var(--accent-dark); font-weight:600; padding-block:12px; }
+.area-tool small { display:block; margin:8px 0; }
+.basket-row .area-tool input { width:55%; margin-inline-end:6px; }
+.area-tool .btn { white-space:normal; }
+.tiers output { display:block; font-weight:600; margin-block:10px; }
+@media(max-width:820px) {
+  .hero-categories a { padding:14px 10px; }
+  .hero-actions .btn { min-height:46px; }
+  .basket-row input,.filter-panel input,.form input,.form textarea,.form select { font-size:16px; }
+  .filter-panel,.comparison,.quick { overscroll-behavior:contain; }
+}
+
+.spec-print { display:none; }
+@media print {
+  body:has(> .spec-print) > :not(.spec-print) { display:none!important; }
+  body:has(> .spec-print) { padding:0; background:white; }
+  .spec-print { display:block; color:black; overflow-wrap:anywhere; }
+  .spec-print h1 { font-size:18pt; }
+  .spec-print > img { max-height:55mm; max-width:100%; object-fit:contain; margin:5mm auto; }
+  .spec-print tr,.spec-print .pd-buy { break-inside:avoid; }
+  .spec-print .specs { display:table; width:100%; }
+}

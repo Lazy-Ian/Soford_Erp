@@ -17,6 +17,21 @@ public class WebsiteBuyerTests
         Assert.Equal("20mm",WebsiteBrowse.SearchQuery("20 мм"));
     }
 
+    [Theory]
+    [InlineData("垫子")]
+    [InlineData("mm")]
+    public void CatalogTermsExcludeUnrelatedSubstrings(string term)
+    {
+        var product = WebsiteCatalogProjection.Snapshot(Draft()).Product with
+        {
+            Title = "Commercial material", Keywords = [], Specs = [], Translations = []
+        };
+        var mat = product with { Title = "20mm rubber mats" };
+        var query = new QueryCollection(new Dictionary<string, Microsoft.Extensions.Primitives.StringValues> { ["q"] = term });
+        Assert.Equal(mat, Assert.Single(WebsiteBrowse.Filter([product, mat], query)));
+        Assert.Single(WebsiteBrowse.Filter([product with { Title = "8mmx500mmx500mm matting" }], query));
+    }
+
     [Fact]
     public async Task SamplePolicyHasNoBulkQuantity()
     {
@@ -99,6 +114,7 @@ public class WebsiteBuyerTests
         Assert.DoesNotContain("private",html);
         Assert.Contains("application/ld+json",html);
         Assert.Contains(row.Id.ToString(),await client.GetStringAsync("/public/products/_sitemap.xml"));
+        Assert.Contains("products.html?cat=",await client.GetStringAsync("/public/products/_sitemap.xml"));
         await repo.SyncWebsiteAsync([row.Id],true,"Test");
         Assert.DoesNotContain(row.Id.ToString(),await client.GetStringAsync("/public/products/_sitemap.xml"));
         Assert.Equal(HttpStatusCode.NotFound,(await client.GetAsync(path)).StatusCode);
