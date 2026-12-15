@@ -78,6 +78,78 @@ try {
     await page.mouse.move(10,800);
     await page.locator(".mega").waitFor({state:"hidden"});
   }
+  const trigger = page.locator(".nav-products > a");
+  await trigger.hover();
+  const entry = await trigger.boundingBox();
+  await page.mouse.move(entry.x+entry.width/2,entry.y+entry.height+10);
+  await page.waitForTimeout(600);
+  assert.ok(await page.locator(".mega").isVisible(),"Gap below Products");
+  await page.keyboard.press("Escape");
+  assert.ok(await page.locator(".mega").isHidden());
+  await page.mouse.move(5,700);
+  await trigger.focus();
+  assert.ok(await page.locator(".mega").isVisible());
+  await page.keyboard.press("Escape");
+  assert.ok(await page.locator(".mega").isHidden());
+
+  for (const width of [1440,390]) {
+    await page.setViewportSize({width,height:844});
+    await page.goto(new URL("products.html?lang=en",base).href);
+    await page.waitForSelector("[data-grid] .card-img");
+    if (width===390) {
+      await page.click(".menu-toggle");
+      await page.waitForSelector(".nav-shade");
+      assert.ok(await page.evaluate(()=>document.elementFromPoint(62,693).matches(".nav-shade")));
+      await page.mouse.click(62,693);
+      assert.equal(await page.locator("dialog[open],.nav.open").count(),0);
+      assert.ok(await page.locator(".menu-toggle").evaluate(el=>el===document.activeElement));
+    }
+    const card = page.locator("[data-grid] .card").first();
+    const image = card.locator(".card-img img").first();
+    assert.equal(await page.locator('[data-grid] .card-img img[fetchpriority="high"]').count(),2);
+    assert.ok(await page.locator(".mega-line img").evaluateAll(images=>images.every(img=>
+      !/^https:\/\/sc04\.alicdn\.com\/[^?#]+\.(jpg|png)$/i.test(img.dataset.fallback) || img.src.endsWith("_100x100.jpg_.webp"))));
+    const checkFit = img=>getComputedStyle(img).objectFit==="contain" && getComputedStyle(img).transform==="none"
+      && img.offsetWidth===img.parentElement.clientWidth && img.offsetHeight===img.parentElement.clientHeight;
+    const frame = await card.locator(".card-img").boundingBox();
+    assert.ok(Math.abs(frame.width-frame.height)<1);
+    await image.hover();
+    assert.ok(await image.evaluate(checkFit));
+    await page.click("button.chip:has(+ [data-sort])");
+    assert.ok(await image.evaluate(checkFit));
+    await page.click("button.chip:has(+ [data-sort])");
+    await card.locator("[data-preview]").click();
+    assert.ok(await page.locator("dialog .card-img img").first().evaluate(checkFit));
+    await page.keyboard.press("Escape");
+    await card.locator("[data-add]").click();
+    const dialog=page.locator("dialog[open]");
+    await dialog.locator("[type=number]").fill("4567");
+    await dialog.locator("textarea").fill("Blue tiles");
+    await dialog.locator("[type=file]").setInputFiles({name:"tile.png",mimeType:"image/png",buffer:Buffer.from("test")});
+    for (const accept of [false,true]) {
+      page.once("dialog",prompt=>accept ? prompt.accept() : prompt.dismiss());
+      await dialog.getByText("Clear quote list",{exact:true}).click();
+      if (accept) {
+        assert.equal(await dialog.locator("form").count(),0);
+        await dialog.getByText("Restore quote list and draft",{exact:true}).click();
+      }
+      assert.equal(await dialog.locator("[type=number]").inputValue(),"4567");
+      assert.equal(await dialog.locator("textarea").inputValue(),"Blue tiles");
+      assert.equal(await dialog.locator("[type=file]").evaluate(el=>el.files[0].name),"tile.png");
+    }
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({state:"detached"});
+    await page.locator("[data-grid] [data-add]").nth(1).click();
+    await dialog.locator(".basket-row button.chip").first().click();
+    await dialog.locator(".basket-row [type=number]").fill("7654");
+    assert.equal(await page.evaluate(()=>JSON.parse(sessionStorage.getItem("soford.basket")).length),1);
+    page.once("dialog",prompt=>prompt.accept());
+    await dialog.getByText("Clear quote list",{exact:true}).click();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({state:"detached"});
+    assert.ok(await page.evaluate(()=>JSON.parse(sessionStorage.getItem("soford.basket")).length===0
+      && !sessionStorage.getItem("soford.draft:basket") && !sessionStorage.getItem("soford.lines:basket:file")));
+  }
   for (const width of [320,390,844]) {
     await page.setViewportSize({width,height:width===844?390:720});
     await page.goto(new URL("products.html?lang=en",base).href);

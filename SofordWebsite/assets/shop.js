@@ -1,5 +1,8 @@
 // Shared shopping controls. Product data stays in the published catalog.
 const shopLabels = {
+  clearBasket:["Clear quote list","清空询价清单","Vaciar lista de cotización","Limpar lista de cotação","Vider la liste de devis","Anfrageliste leeren","Очистить список запроса","إفراغ قائمة طلب الأسعار"],
+  clearDraft:["Remove {n} items and the inquiry draft, including any attachment?","确认清空 {n} 款商品及询价草稿（含附件）？","¿Eliminar {n} artículos y el borrador con sus adjuntos?","Remover {n} itens e o rascunho com anexos?","Supprimer {n} articles et le brouillon avec ses pièces jointes ?","{n} Artikel und Entwurf samt Anhang löschen?","Удалить позиции ({n}) и черновик с вложениями?","هل تريد حذف المنتجات ({n}) ومسودة الطلب مع المرفقات؟"],
+  undoClear:["Restore quote list and draft","撤销清空，恢复清单与草稿","Restaurar lista y borrador","Restaurar lista e rascunho","Restaurer la liste et le brouillon","Liste und Entwurf wiederherstellen","Восстановить список и черновик","استعادة القائمة والمسودة"],
   stale:["Recovery window expired. Check the previous receipt before sending again.","恢复时限已过，请先核对上次回执再发送。","Recuperación vencida. Compruebe la recepción anterior.","Prazo expirado. Confira o recibo anterior.","Délai expiré. Vérifiez la réception précédente.","Frist abgelaufen. Vorherigen Eingang prüfen.","Срок истёк. Проверьте прошлый запрос.","انتهت المهلة. تحقق من الاستلام السابق."],
   offline:["Offline. Reconnect and check before retrying.","网络已断开，恢复连接后请先查询回执。","Sin conexión. Verifique antes de reintentar.","Sem conexão. Verifique antes de repetir.","Hors ligne. Vérifiez avant de réessayer.","Offline. Vor erneutem Senden prüfen.","Нет сети. Проверьте перед повтором.","لا يوجد اتصال. تحقق قبل إعادة المحاولة."],
   separate:["Start a separate inquiry","另发一笔新询价","Nueva consulta","Nova consulta","Nouvelle demande","Neue Anfrage","Новый запрос","استفسار جديد"],
@@ -156,20 +159,60 @@ function siteControls() {
   };
   updateLanguage();
   compact.addEventListener("change",updateLanguage);
-  const closeMenu = () => {
-    nav.classList.remove("open");
-    toggle.setAttribute("aria-expanded", "false");
+  const shade = document.createElement("div");
+  shade.className = "nav-shade";
+  shade.hidden = true;
+  document.body.append(shade);
+  const blocked = new Set();
+  const syncMenu = () => {
+    const open = nav.classList.contains("open");
+    shade.hidden = !open;
+    if (open) {
+      for (const el of document.body.children) {
+        if (el === shade || el.contains(nav) || el.inert || el.matches("script,style,link")) continue;
+        el.inert = true;
+        blocked.add(el);
+      }
+    } else {
+      for (const el of blocked) el.inert = false;
+      blocked.clear();
+    }
   };
+  new MutationObserver(syncMenu).observe(nav,{attributes:true,attributeFilter:["class"]});
+  syncMenu();
+  shade.onclick = () => setNavigation(false,true);
+  const products = nav.querySelector(".nav-products");
+  const wrap = nav.closest(".wrap");
+  const align = () => {
+    const frame = wrap.getBoundingClientRect(), trigger = products.getBoundingClientRect();
+    const start = getComputedStyle(nav).direction === "rtl" ? frame.right-trigger.right : trigger.left-frame.left;
+    products.style.setProperty("--menu-start", (start-16)+"px");
+  };
+  const observer = new ResizeObserver(align);
+  for (const el of [wrap, ...wrap.children]) observer.observe(el);
+  products.addEventListener("pointerenter", () => {
+    products.classList.remove("dismissed");
+    align();
+  });
+  products.addEventListener("focusin", () => products.classList.remove("dismissed"));
+  products.addEventListener("keydown", e => {
+    if (e.key !== "ArrowDown" || e.target !== products.querySelector("a")) return;
+    e.preventDefault();
+    products.classList.remove("dismissed");
+    products.querySelector(".mega a")?.focus();
+  });
   document.addEventListener("keydown", e => {
-    if (e.key === "Escape" && nav.classList.contains("open")) {
-      closeMenu();
-      toggle.focus();
+    if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
+    if (nav.classList.contains("open")) setNavigation(false,true);
+    else if (products.matches(":hover, :focus-within")) {
+      if (products.contains(document.activeElement)) products.querySelector("a").focus({preventScroll:true});
+      products.classList.add("dismissed");
     }
   });
   document.addEventListener("click", e => {
-    if (!nav.contains(e.target) && !toggle.contains(e.target)) closeMenu();
+    if (nav.classList.contains("open") && !nav.contains(e.target) && !toggle.contains(e.target)) setNavigation(false);
   });
-  matchMedia("(max-width: 820px)").addEventListener("change", closeMenu);
+  matchMedia("(max-width: 820px)").addEventListener("change", () => setNavigation(false));
   document.addEventListener("error", e => {
     const img = e.target;
     if (img instanceof HTMLImageElement && !img.dataset.failed) {
@@ -316,7 +359,7 @@ function shopping() {
       img.referrerPolicy = "no-referrer";
       img.onload = () => { if (!img.dataset.failed) img.classList.add("ready"); };
       area.append(img);
-      img.dataset.fallback=second;img.src = thumbUrl(second,350);
+      img.dataset.fallback=second;img.src = thumbUrl(second,cardImageWidth());
     });
   }
   if (document.body.dataset.page === "product" && byId.has(id)) {
@@ -828,8 +871,31 @@ function openBasket(update,warning) {
   if (!basket.length) { box.append("—"); return; }
   const reset = document.createElement("button");
   reset.className="btn btn-line";
-  reset.textContent=label("clear");
-  reset.onclick=()=>{basket=[];save("draft:basket",null);save("lines:basket:retry",null);save("lines:basket:file",null);update();box.close();};
+  reset.textContent=label("clearBasket");
+  reset.onclick=()=>{
+    if(!confirm(label("clearDraft").replace("{n}",basket.length))) return;
+    const previous=basket;
+    const draft=["draft:basket","lines:basket:retry","lines:basket:file"].map(key=>[key,saved(key,null)]);
+    // Keep the original form only until this dialog closes so undo also restores its FileList.
+    const content=[...box.children].filter(el=>!el.matches(".dismiss"));
+    content.forEach(el=>el.remove());
+    basket=[];
+    draft.forEach(([key])=>save(key,null));
+    update();
+    const undo=document.createElement("button");
+    undo.className="btn btn-primary";
+    undo.textContent=label("undoClear");
+    undo.onclick=()=>{
+      basket=previous;
+      draft.forEach(([key,value])=>save(key,value));
+      undo.remove();
+      box.append(...content);
+      update();
+      reset.focus();
+    };
+    box.append(undo);
+    undo.focus();
+  };
   box.append(reset);
   for (const row of basket.filter(x=>!byId.has(x.id))) {
     const missing = document.createElement("button");
@@ -895,7 +961,7 @@ function inquiryFields(form,product) {
   const actions = form.querySelector(".form-actions");
   actions.insertAdjacentHTML("beforebegin",'<label class="field">'+label("phone")+'<input type="tel" name="phone" maxlength="30" autocomplete="tel" placeholder="+…" pattern="[+]([0-9 ]|\\-){7,29}"></label>'+
     '<label class="field">'+label("file")+' · PNG ≤512 KiB<input type="file" accept="image/png" name="reference"></label>');
-  const persist = ()=>save(inBasket?"basket":key,rows);
+  const persist = ()=>inBasket ? save("basket",basket) : save(key,rows);
   const lines = [];
   const editor=document.createElement("div");
   editor.className="field full quote-lines";

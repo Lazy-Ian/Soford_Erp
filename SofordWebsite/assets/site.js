@@ -194,7 +194,7 @@ function fromPrice(items) {
   return `${money(min, currencyOf(first))} / ${unitLabel(first.unit)}`;
 }
 
-function cardHtml(p, previewWidth = 350) {
+function cardHtml(p, previewWidth = 350, priority = false) {
   const cat = categoryOf(p.category);
   const bits = [catName(cat)];
   if (typeof block==="function" && block("product",p.id)?.title) bits.unshift(block("product",p.id).title);
@@ -207,7 +207,7 @@ function cardHtml(p, previewWidth = 350) {
   return `
     <article class="card" data-id="${escapeHtml(p.id)}">
       <a class="card-open" href="product.html?id=${encodeURIComponent(p.id)}">
-        <div class="card-img"><img width="480" height="360" data-fallback="${escapeHtml(p.images[0])}" src="${escapeHtml(typeof thumbUrl==="function"?thumbUrl(p.images[0],previewWidth === 500 ? 500 : 350):p.images[0])}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></div>
+        <div class="card-img"><img width="480" height="480" data-fallback="${escapeHtml(p.images[0])}" src="${escapeHtml(typeof thumbUrl==="function"?thumbUrl(p.images[0],previewWidth === 500 ? 500 : 350):p.images[0])}" alt="" ${priority ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"'} decoding="async" referrerpolicy="no-referrer"></div>
         <div class="card-body">
           <span class="card-tag">${escapeHtml(bits.join(" · "))}</span>
           <h3 dir="auto">${escapeHtml(shortTitle(p.title))}</h3>
@@ -541,15 +541,15 @@ async function renderProduct() {
 
 const toggle = document.querySelector(".menu-toggle");
 const nav = document.querySelector(".nav");
-toggle?.addEventListener("click", () => {
-  const open = nav.classList.toggle("open");
-  toggle.setAttribute("aria-expanded", open);
-});
-nav?.addEventListener("click", (e) => {
-  if (e.target.closest("a")) {
-    nav.classList.remove("open");
-    toggle?.setAttribute("aria-expanded", "false");
-  }
+function setNavigation(open, restoreFocus = false) {
+  nav.classList.toggle("open", open);
+  toggle.setAttribute("aria-expanded", String(open));
+  if (restoreFocus) toggle.focus({preventScroll:true});
+}
+
+toggle?.addEventListener("click", () => setNavigation(!nav.classList.contains("open")));
+nav?.addEventListener("click", e => {
+  if (e.target.closest("a")) setNavigation(false);
 });
 
 /* ---------- Contact details & footer ---------- */
@@ -1111,7 +1111,7 @@ function renderCatalog() {
       if (!rows.length && offset && !append) return render();
       state.shown = offset + rows.length;
       if (!append) grid.replaceChildren();
-      grid.insertAdjacentHTML("beforeend",rows.map(p=>cardHtml(p)).join(""));
+      grid.insertAdjacentHTML("beforeend",rows.map((p,i)=>cardHtml(p,cardImageWidth(),initial && !history.state?.y && i<2)).join(""));
       if (!total) {
         grid.innerHTML = `<div class="empty">${tf("catalog.empty","No matches",{q:escapeHtml(state.q || heading.textContent)})}<p><button class="btn btn-line">${label("clear")}</button></p></div>`;
         grid.querySelector("button").onclick = () => panel.querySelector(".btn-line").click();
@@ -1188,7 +1188,7 @@ function renderMega() {
       if (!items.length) return "";
       const price = SITE.showPrices && groupPrice(c.id,items) ? tf("catalog.from", "From {price}", { price: groupPrice(c.id, items) }) : "";
       return `<a class="mega-line" href="products.html?cat=${c.id}">
-        <img src="${escapeHtml(items[0].images[0])}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+        <img data-fallback="${escapeHtml(items[0].images[0])}" src="${escapeHtml(thumbUrl(items[0].images[0],100))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
         <span><b>${escapeHtml(catName(c))}</b><small>${escapeHtml(tf("catalog.models", "{n} models", { n: groupInfo(c.id)?.count ?? items.length }))}${price ? ` · ${escapeHtml(price)}` : ""}</small></span>
       </a>`;
     }).join("");
@@ -1197,6 +1197,11 @@ function renderMega() {
 }
 
 async function boot() {
+  const fonts = document.querySelector("link[data-fonts]");
+  if (fonts) {
+    if (fonts.sheet) fonts.media = "all";
+    else fonts.addEventListener("load", () => { fonts.media = "all"; }, {once:true});
+  }
   siteControls();
   const loading = `<p class="empty skeleton" role="status">${escapeHtml(t("catalog.loading", "Loading products…"))}</p>`;
   for (const sel of ["[data-featured]", "[data-grid]", "[data-product-root]"]) {
