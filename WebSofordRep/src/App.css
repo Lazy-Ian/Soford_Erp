@@ -64,7 +64,7 @@
 .summary-items ul { display: grid; gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; }
 .summary-items li { display: grid; grid-template-columns: 36px 1fr; gap: 10px; align-items: center; min-width: 0; }
 .summary-items li > div { display: grid; min-width: 0; }
-.summary-items img, .summary-items .img-placeholder { width: 36px; height: 36px; border-radius: 6px; object-fit: cover; }
+.summary-items img, .summary-items .img-placeholder { width: 36px; height: 36px; border-radius: 6px; object-fit: contain; }
 .table-wrap.flat { border: 0; padding: 0; }
 /* Small tables (overview, users, audit) do not need the product list's width; they scroll sideways on phones. */
 .table-wrap.flat table { min-width: 560px; table-layout: auto; }
@@ -214,7 +214,7 @@ td small { display: block; font-size: 12px; margin-top: 2px; }
 .col-state { width: 150px; }
 .col-actions { width: 76px; }
 .product-cell { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.product-cell img, .img-placeholder { width: 40px; height: 40px; flex: 0 0 auto; border-radius: 6px; object-fit: cover; background: #eef2f7; }
+.product-cell img, .img-placeholder { width: 40px; height: 40px; flex: 0 0 auto; border-radius: 6px; object-fit: contain; background: #eef2f7; }
 .product-cell > div { min-width: 0; display: grid; gap: 2px; }
 .product-cell .link { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 .product-cell span { color: var(--muted); font-size: 12px; }
@@ -322,8 +322,8 @@ pre.code.tall { max-height: 560px; }
 .dims { grid-column: span 1; }
 .image-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
 .image-card { position: relative; display: grid; gap: 4px; padding: 6px; border: 1px solid var(--line); border-radius: 7px; }
-.image-card img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 5px; background: #eef2f7; }
-.image-card .badge { position: absolute; top: 10px; left: 10px; padding: 1px 6px; border-radius: 4px; color: #fff; background: var(--brand); font-size: 11px; }
+.image-card img { width: 100%; padding: 5px; aspect-ratio: 1; object-fit: contain; border-radius: 5px; background: #eef2f7; }
+.image-card .badge { justify-self: start; padding: 1px 6px; border-radius: 4px; color: #fff; background: var(--brand); font-size: 11px; }
 .image-card small { overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .image-actions { display: flex; justify-content: flex-end; }
 .image-add { display: flex; gap: 8px; }

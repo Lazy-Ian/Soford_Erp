@@ -143,8 +143,12 @@ try {
     await dialog.locator(".basket-row button.chip").first().click();
     await dialog.locator(".basket-row [type=number]").fill("7654");
     assert.equal(await page.evaluate(()=>JSON.parse(sessionStorage.getItem("soford.basket")).length),1);
+    page.once("dialog",prompt=>prompt.dismiss());
+    await dialog.locator(".basket-row button.chip").click();
+    assert.equal(await dialog.locator("[type=number]").inputValue(),"7654");
     page.once("dialog",prompt=>prompt.accept());
-    await dialog.getByText("Clear quote list",{exact:true}).click();
+    await dialog.locator(".basket-row button.chip").click();
+    await dialog.getByText("Restore quote list and draft",{exact:true}).waitFor();
     await page.keyboard.press("Escape");
     await dialog.waitFor({state:"detached"});
     assert.ok(await page.evaluate(()=>JSON.parse(sessionStorage.getItem("soford.basket")).length===0

@@ -558,7 +558,7 @@ body:has(dialog[open]) { overflow: hidden; }
 .hero-swatch { cursor: pointer; }
 img[data-failed] { object-fit: contain; padding: 15%; background: var(--paper); }
 /* Do not paint the footer in the grid's space while the catalog request is pending. */
-.catalog { min-height: calc(100svh - var(--header)); }
+.catalog { min-height: calc(100svh - var(--header)); align-content: start; }
 .skeleton { min-height: 260px; background: linear-gradient(110deg,var(--stone),var(--white),var(--stone)); border-radius: 16px; }
 .grid[aria-busy=true] { opacity: .6; }
 .pd-main { position: relative; }
@@ -912,4 +912,20 @@ body.typing :is(.dock,.compare-bar,.to-top) { display:none; }
 @media (forced-colors: active) {
   .btn,.chip,.compare-bar button { border:1px solid ButtonText; }
   .pd-nav .current { text-decoration:underline; }
+}
+
+/* Keep image dimensions stable on low-memory and data-saving devices. */
+.light-catalog .card { animation: none; transition: none; box-shadow: 0 0 0 1px var(--line); }
+.light-catalog .card:hover { transform: none; }
+.light-catalog .site-header, .light-catalog .dock { backdrop-filter: none; background: var(--paper); }
+.light-catalog .card-img { content-visibility: auto; }
+@media (max-width:1024px) {
+  /* Keep the desktop filter headings out of the mobile layout before JS moves them. */
+  .filters > div:not(.search, .filter-panel) { display: none; }
+  .catalog:not(:has(.filter-open)) .toolbar { visibility: hidden; }
+  /* Reserve one 44px category row and its 10px gap until catalog data arrives. */
+  .catalog section:has(.skeleton):not(:has(.category-strip)) { padding-block-start: 54px; }
+}
+@media (max-width:600px) {
+  .catalog section:has(.skeleton.filtered) .toolbar-lead { width:100%; min-height:28px; }
 }

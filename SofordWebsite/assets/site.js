@@ -207,7 +207,7 @@ function cardHtml(p, previewWidth = 350, priority = false) {
   return `
     <article class="card" data-id="${escapeHtml(p.id)}">
       <a class="card-open" href="product.html?id=${encodeURIComponent(p.id)}">
-        <div class="card-img"><img width="480" height="480" data-fallback="${escapeHtml(p.images[0])}" src="${escapeHtml(typeof thumbUrl==="function"?thumbUrl(p.images[0],previewWidth === 500 ? 500 : 350):p.images[0])}" alt="" ${priority ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"'} decoding="async" referrerpolicy="no-referrer"></div>
+        <div class="card-img"><img width="480" height="480" data-fallback="${escapeHtml(p.images[0])}" src="${escapeHtml(typeof thumbUrl==="function"?thumbUrl(p.images[0],previewWidth):p.images[0])}" alt="" ${priority ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"'} decoding="async" referrerpolicy="no-referrer"></div>
         <div class="card-body">
           <span class="card-tag">${escapeHtml(bits.join(" · "))}</span>
           <h3 dir="auto">${escapeHtml(shortTitle(p.title))}</h3>
@@ -1111,7 +1111,9 @@ function renderCatalog() {
       if (!rows.length && offset && !append) return render();
       state.shown = offset + rows.length;
       if (!append) grid.replaceChildren();
-      grid.insertAdjacentHTML("beforeend",rows.map((p,i)=>cardHtml(p,cardImageWidth(),initial && !history.state?.y && i<2)).join(""));
+      const imageWidth = catalogImageWidth();
+      const prioritize = initial && !history.state?.y;
+      grid.insertAdjacentHTML("beforeend",rows.map((p,i)=>cardHtml(p,imageWidth,prioritize && i<2)).join(""));
       if (!total) {
         grid.innerHTML = `<div class="empty">${tf("catalog.empty","No matches",{q:escapeHtml(state.q || heading.textContent)})}<p><button class="btn btn-line">${label("clear")}</button></p></div>`;
         grid.querySelector("button").onclick = () => panel.querySelector(".btn-line").click();
@@ -1206,7 +1208,14 @@ async function boot() {
   const loading = `<p class="empty skeleton" role="status">${escapeHtml(t("catalog.loading", "Loading products…"))}</p>`;
   for (const sel of ["[data-featured]", "[data-grid]", "[data-product-root]"]) {
     const el = document.querySelector(sel);
-    if (el) el.innerHTML = loading;
+    if (el) {
+      el.innerHTML = loading;
+      if (el.hasAttribute("data-grid")) {
+        const params = new URLSearchParams(location.search);
+        if (["cat","q","thick","material","color","use","size","min","basis","moq","price"].some(key=>params.get(key)))
+          el.querySelector(".skeleton").classList.add("filtered");
+      }
+    }
   }
   try {
     await loadCatalog();

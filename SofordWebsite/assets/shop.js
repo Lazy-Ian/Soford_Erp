@@ -121,6 +121,7 @@ function modal(content, title, kind = "") {
 }
 
 function siteControls() {
+  document.documentElement.classList.toggle("light-catalog",lightCatalog());
   const top = document.createElement("button");
   top.className = "to-top";
   top.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 12l8-8 8 8M12 4v16"/></svg>';
@@ -136,7 +137,10 @@ function siteControls() {
   top.setAttribute("aria-label", label("top"));
   top.onclick = () => window.scrollTo({top: 0});
   document.body.append(top);
-  const update = () => { top.hidden = scrollY < innerHeight; };
+  const update = () => {
+    const hidden = scrollY < innerHeight;
+    if (top.hidden !== hidden) top.hidden = hidden;
+  };
   update();
   addEventListener("scroll", update, { passive: true });
   const compact = matchMedia("(max-width: 600px)");
@@ -348,7 +352,7 @@ function bindDraft(form, product) {
 
 function shopping() {
   const id = new URLSearchParams(location.search).get("id");
-  if (matchMedia("(hover:hover) and (pointer:fine)").matches) {
+  if (!lightCatalog() && matchMedia("(hover:hover) and (pointer:fine)").matches) {
     document.addEventListener("pointerover",e=>{
       const area = e.target.closest(".card-img");
       if (!area || area.children.length > 1) return;
@@ -901,7 +905,7 @@ function openBasket(update,warning) {
     const missing = document.createElement("button");
     missing.className="chip";
     missing.textContent=row.id+" · "+t("pd.missing","Unavailable")+" ×";
-    missing.onclick=()=>{basket=basket.filter(x=>x!==row);syncCount();missing.remove();if(!basket.length)box.close();};
+    missing.onclick=()=>{if(basket.length===1) return reset.click();basket=basket.filter(x=>x!==row);syncCount();missing.remove();if(!basket.length)box.close();};
     box.append(missing);
   }
   if (!items.length) return;
@@ -910,6 +914,7 @@ function openBasket(update,warning) {
   form.dataset.draft="basket";
   form.quoteProducts=items;
   form.updateBasket=syncCount;
+  form.clearBasket=()=>reset.click();
   form.onReceived=()=>{ basket=basket.filter(x=>!items.some(p=>p.id===x.id));update();reset.remove(); };
   bindInquiryForm(form,null);
   box.oncancel=e=>{if(form.getAttribute("aria-busy")==="true") e.preventDefault();};
@@ -1032,6 +1037,7 @@ function inquiryFields(form,product) {
       remove.type="button"; remove.textContent="×";remove.className="chip";
       remove.setAttribute("aria-label",t("catalog.remove","Remove")+" · "+p.id);
       remove.onclick=()=>{
+        if (basket.length === 1) return form.clearBasket();
         basket=basket.filter(x=>x!==row);
         form.updateBasket();
         group.remove();
@@ -1398,10 +1404,23 @@ function metadata() {
   }
 }
 
+function lightCatalog() {
+  const device = globalThis.navigator;
+  const network = device?.connection;
+  return !!network?.saveData || /^(slow-)?2g$/.test(network?.effectiveType)
+    || (device?.deviceMemory > 0 && device.deviceMemory <= 2);
+}
+
 function cardImageWidth() {
-  const network = globalThis.navigator?.connection;
-  if (network?.saveData || /^(slow-)?2g$/.test(network?.effectiveType)) return 350;
+  if (lightCatalog()) return 350;
   return globalThis.devicePixelRatio >= 2 ? 500 : 350;
+}
+
+function catalogImageWidth() {
+  // At two columns the image occupies less than half the viewport.
+  const width = globalThis.innerWidth;
+  if (lightCatalog() && width >= 360 && width <= 400 && globalThis.devicePixelRatio <= 1) return 200;
+  return cardImageWidth();
 }
 
 function thumbUrl(url,width) {

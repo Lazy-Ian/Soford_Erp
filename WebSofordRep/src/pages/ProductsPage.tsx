@@ -12,7 +12,7 @@ import { downloadUrl, formatDate, formatPrice, jobKindLabel, jobStatusLabel, pub
 import { websiteReview } from './websiteReview'
 import { ProductEditor } from './ProductEditor'
 
-type Filter = 'website-terms' | 'website-width' | 'website-roll' | 'website-titles' | 'website-review' | 'all' | 'incomplete' | 'ready' | 'needs-content' | 'changes' | 'missing' | 'few-keywords' | 'website-changes' | 'website-visible' | 'website-hidden' | PublishState
+type Filter = 'website-prices' | 'website-terms' | 'website-width' | 'website-roll' | 'website-titles' | 'website-review' | 'all' | 'incomplete' | 'ready' | 'needs-content' | 'changes' | 'missing' | 'few-keywords' | 'website-changes' | 'website-visible' | 'website-hidden' | PublishState
 
 const filters: { key: Filter; label: string }[] = [
   { key: 'all', label: '全部' },
@@ -24,6 +24,7 @@ const filters: { key: Filter; label: string }[] = [
   { key: 'changes', label: '有未发布修改' },
   { key: 'incomplete', label: '新品待完善' },
   { key: 'ready', label: '新品可发布' },
+  { key: 'website-prices', label: '起订量与阶梯价核对' },
   { key: 'website-terms', label: '官网供货条件变更' },
   { key: 'website-width', label: '宽度待核对' },
   { key: 'website-roll', label: '卷材分类复核' },
@@ -59,6 +60,7 @@ function matchesFilter(item: Product, filter: Filter) {
     case 'changes': return !!item.hasUnpublishedChanges
     case 'missing': return item.remoteStatus === 'missing'
     case 'few-keywords': return published && item.keywords.length < 3
+    case 'website-prices': return websiteReview(item).pricingNotes.length > 0 || !!item.websiteTermsChanged?.some(name => ['起订量','阶梯价','单价','币种'].includes(name))
     case 'website-terms': return !!item.websiteTermsChanged?.length
     case 'website-width': return websiteReview(item).widthConflict
     case 'website-roll': return websiteReview(item).conflict
@@ -245,6 +247,10 @@ export function ProductsPage() {
   const syncWebsite = (remove = false) => {
     const targets = remove || selectedIds.length ? selectedProducts : filtered
     const ids = targets.map((item) => item.id)
+    const reviewCount = remove ? 0 : targets.filter(item => {
+      const review = websiteReview(item)
+      return review.widthConflict || review.conflict || review.pricingNotes.length > 0
+    }).length
     const changed = targets.filter(item => item.websiteTermsChanged?.length)
     if (!ids.length) return
     confirm({
@@ -252,6 +258,7 @@ export function ProductsPage() {
       confirmText: remove ? '官网下架' : '确认同步',
       message: <>
         <p>{selectedIds.length ? '已勾选' : '当前筛选范围内全部'} {ids.length} 个商品：{remove ? '将从官网隐藏。' : '将同步商品列表信息、图片、规格、价格和详情正文。'}</p>
+        {reviewCount > 0 && <p className="warn">{reviewCount} 款存在分类、宽度或价格疑点，请在「官网资料待核对」中复核后再同步。</p>}
         {!remove && changed.length > 0 && <div className="warn" role="status">
           <p>其中 {changed.length} 款与官网现有供货条件不同。同步将一并更新，请先核对。</p>
           {changed.slice(0, 5).map(item => <p key={item.id}>{item.websitePublicId} · {item.websiteTermsChanged?.join('、')}</p>)}

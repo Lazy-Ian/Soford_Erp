@@ -81,9 +81,29 @@ test("high density cards respect data saver and preserve unrelated image URLs", 
   assert.equal(ctx.cardImageWidth(),500);
   ctx.navigator = {connection:{saveData:true}};
   assert.equal(ctx.cardImageWidth(),350);
+  ctx.navigator = {deviceMemory:2};
+  assert.equal(ctx.cardImageWidth(),350);
+  ctx.navigator = {deviceMemory:8,connection:{effectiveType:"4g"}};
+  assert.equal(ctx.lightCatalog(),false);
   ctx.navigator.connection = {effectiveType:"2g"};
   assert.equal(ctx.cardImageWidth(),350);
   assert.equal(ctx.thumbUrl("https://example.test/photo.jpg",500),"https://example.test/photo.jpg");
+});
+
+test("only narrow low-density two-column cards use economy thumbnails",()=>{
+  const ctx = setup();
+  ctx.innerWidth = 390;
+  ctx.devicePixelRatio = 1;
+  ctx.navigator = {connection:{saveData:true}};
+  assert.equal(ctx.catalogImageWidth(),200);
+  assert.equal(ctx.cardImageWidth(),350);
+  ctx.devicePixelRatio = 2;
+  assert.equal(ctx.catalogImageWidth(),350);
+  ctx.devicePixelRatio = 1;
+  for (const width of [320,401,1440]) {
+    ctx.innerWidth = width;
+    assert.equal(ctx.catalogImageWidth(),350);
+  }
 });
 
 test("area estimate rounds to whole square metres and respects MOQ",()=>{

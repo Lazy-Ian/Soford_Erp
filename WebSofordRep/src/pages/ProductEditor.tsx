@@ -1,4 +1,4 @@
-import { websiteReview } from './websiteReview'
+import { rearrangeImages, websiteReview } from './websiteReview'
 import { useCallback, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, CheckCircle2, Code2, ImageUp, ListChecks, Plus, Sparkles, Trash2, Wand2 } from 'lucide-react'
 import { api, errorText, post, type CategoryAttributeSet, type Features, type ListingSuggestion, type Product, type ProductDraft } from '../api'
@@ -8,6 +8,19 @@ import { useApp } from '../context'
 import { splitList } from '../format'
 
 const MAX_IMAGES = 6
+
+function ImageReview({ url, index }: { url: string; index: number }) {
+  const [size, setSize] = useState<{width:number; height:number} | 'error' | null>(null)
+  const small = size && size !== 'error' && Math.min(size.width,size.height) < 500
+  return <>
+    <span className="badge">{index === 0 ? '主图' : '图片'} {index + 1}</span>
+    <img src={url} alt={`商品图 ${index + 1}`} referrerPolicy="no-referrer"
+      onLoad={({ currentTarget: img }) => setSize({width:img.naturalWidth, height:img.naturalHeight})}
+      onError={() => setSize('error')} />
+    {size === 'error' ? <span className="warn">图片加载失败，请检查地址</span> :
+      size && <span className={small ? 'warn' : 'muted'}>{size.width} × {size.height}{small && ' · 建议换高清图'}</span>}
+  </>
+}
 
 function emptyDraft(): ProductDraft {
   return {
@@ -62,9 +75,10 @@ export function ProductEditor({ product, saving, onClose, onSave }: {
   const { notify, alibaba } = useApp()
   const initial = toDraft(product)
   const [form, setForm] = useState<ProductDraft>(initial)
-  const review = websiteReview(form)
   const [keywordText, setKeywordText] = useState(initial.keywords.join('; '))
   const [attributes, setAttributes] = useState<AttributeRow[]>(Object.entries(initial.attributes).map(([name, value]) => ({ name, value })))
+  const attributeMap = Object.fromEntries(attributes.filter(row => row.name.trim() && row.value.trim()).map(row => [row.name.trim(),row.value.trim()]))
+  const review = websiteReview({ ...form, attributes: attributeMap })
   const [categorySet, setCategorySet] = useState<CategoryAttributeSet | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -164,11 +178,9 @@ export function ProductEditor({ product, saving, onClose, onSave }: {
   }
 
   const moveImage = (index: number, delta: number) => {
-    const next = [...form.images]
     const target = index + delta
-    if (target < 0 || target >= next.length) return
-    ;[next[index], next[target]] = [next[target], next[index]]
-    set('images', next)
+    if (target < 0 || target >= form.images.length) return
+    setForm(current => rearrangeImages(current, index, target))
   }
 
   const submit = (event: React.FormEvent) => {
@@ -177,16 +189,15 @@ export function ProductEditor({ product, saving, onClose, onSave }: {
       setError('SKU 和标题为必填项。')
       return
     }
-    const attributeMap: Record<string, string> = {}
-    for (const row of attributes) {
-      if (row.name.trim() && row.value.trim()) attributeMap[row.name.trim()] = row.value.trim()
+    if (form.tieredPrices.some(t => t.quantity <= 0 || t.price <= 0)) {
+      setError('请补全阶梯数量和单价，或删除未使用的档位，避免保存时丢失价格。')
+      return
     }
     setError(null)
     onSave({
       ...form,
       keywords: splitList(keywordText),
       attributes: attributeMap,
-      tieredPrices: form.tieredPrices.filter((tier) => tier.quantity > 0 && tier.price > 0),
     })
   }
 
@@ -380,15 +391,16 @@ export function ProductEditor({ product, saving, onClose, onSave }: {
 
         <fieldset>
           <legend>图片 *（最多 {MAX_IMAGES} 张，第一张为主图）</legend>
+          <p className="muted">移动图片时对应规格将跟随调整。删除已关联图片后，请给该规格重新选择图片编号。</p>
           <div className="image-grid">
             {form.images.map((url, index) => (
               <div key={`${url}-${index}`} className="image-card">
-                <img src={url} alt="" onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />
-                {index === 0 && <span className="badge">主图</span>}
+                <ImageReview url={url} index={index} />
+                {index > 0 && <button type="button" title="与第一张图片交换，规格编号随图调整" onClick={() => moveImage(index, -index)}>设为主图</button>}
                 <div className="image-actions">
                   <button type="button" className="icon" aria-label="前移" onClick={() => moveImage(index, -1)} disabled={index === 0}><ArrowUp size={14} /></button>
                   <button type="button" className="icon" aria-label="后移" onClick={() => moveImage(index, 1)} disabled={index === form.images.length - 1}><ArrowDown size={14} /></button>
-                  <button type="button" className="icon" aria-label="删除图片" onClick={() => set('images', form.images.filter((_, i) => i !== index))}><Trash2 size={14} /></button>
+                  <button type="button" className="icon" aria-label="删除图片" onClick={() => setForm(current => rearrangeImages(current, index, null))}><Trash2 size={14} /></button>
                 </div>
                 <small title={url}>{url}</small>
               </div>
