@@ -150,7 +150,7 @@ test("Chinese copy covers every English key", () => {
   assert.equal(context.window.sofordT("nav.products"), "产品");
 });
 
-test("thickness filters and shortened card titles", () => {
+test("thickness filters and accessible full card titles", () => {
   const context = vm.createContext({
     window: {}, location: { hostname: "example.com", href: "https://example.com/", pathname: "/", hash: "" },
     document: { createElement: () => ({ addEventListener() {} }), body: { dataset: {}, append() {} },
@@ -173,7 +173,7 @@ test("thickness filters and shortened card titles", () => {
   assert.equal(context.matchesThick("", "10"), false);
   assert.equal(context.matchesThick("45mm", "all"), true);
   const long = "Non-toxic Recycled Rubber Gym Floor Mat Blue 20mm Thick SGS Certified";
-  assert.equal(context.shortTitle(long).endsWith("…"), true);
-  assert.ok(context.shortTitle(long).length <= 60);
-  assert.equal(context.shortTitle("Short tile"), "Short tile");
+  const html=context.cardHtml({id:"123",category:"gym-tiles",title:long,images:["tile.png"],specs:[],unit:"Piece",moq:1});
+  assert.ok(html.includes(long));
+  assert.ok(html.includes("#123"));
 });

@@ -176,12 +176,6 @@ function rangeLabel(nums) {
   return min === max ? `${min} mm` : `${min}–${max} mm`;
 }
 
-function shortTitle(title) {
-  const clean = String(title || "").replace(/\s+/g, " ").trim();
-  if (clean.length <= 60) return clean;
-  return `${clean.slice(0, 57).trimEnd()}…`;
-}
-
 function fromPrice(items) {
   items = items.filter(p=>priced({...p,priceMax:p.priceMax ?? p.priceMin}));
   if (!items.length) return "";
@@ -210,14 +204,15 @@ function cardHtml(p, previewWidth = 350, priority = false) {
         <div class="card-img"><img width="480" height="480" data-fallback="${escapeHtml(p.images[0])}" src="${escapeHtml(typeof thumbUrl==="function"?thumbUrl(p.images[0],previewWidth):p.images[0])}" alt="" ${priority ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"'} decoding="async" referrerpolicy="no-referrer"></div>
         <div class="card-body">
           <span class="card-tag">${escapeHtml(bits.join(" · "))}</span>
-          <h3 dir="auto">${escapeHtml(shortTitle(p.title))}</h3>
+          <h3 dir="auto">${escapeHtml(p.title)}</h3>
+          <span class="card-id" dir="ltr">#${escapeHtml(p.id)}</span>
           <div class="card-meta">
             ${SITE.showPrices && priced(p) ? `<span class="price" dir="ltr">${escapeHtml(priceText(p))} <small>/ ${escapeHtml(unitLabel(p.unit))}</small></span>` : ""}
             <span>${escapeHtml(tf("card.moq", "MOQ {n} {unit}", { n: localNumber(p.moq), unit: unitLabel(p.unit) }))}</span>
           </div>
         </div>
       </a>
-      ${typeof cardTools==="function"?cardTools(p):""}<label class="pick"><input type="checkbox" data-pick ${typeof comparisonState==="function"?comparisonState(p.id):""}> ${typeof label === "function" ? label("compare") : "Compare"}</label>
+      ${typeof cardTools==="function"?cardTools(p):""}<div class="pick"><label><input type="checkbox" data-pick ${typeof comparisonState==="function"?comparisonState(p.id):""}> ${typeof label === "function" ? label("compare") : "Compare"}</label><button type="button" data-open-compare aria-label="${escapeHtml(typeof label === "function" ? label("compare") : "Compare")}">→</button></div>
       <div class="card-actions">
         <a class="quote" href="${quoteHref}">${escapeHtml(t("card.quote", "Quote"))}</a>
         <a href="${sampleHref}">${escapeHtml(t("card.sample", "Sample"))}</a>
@@ -923,6 +918,7 @@ function bindInquiryForm(form, product) {
       note.textContent = error.name === "TimeoutError"
         ? t("form.timeout", "Delivery could not be confirmed. Please contact us by email before sending again.")
         : error instanceof TypeError ? t("form.network", "Unable to connect. Please check your connection or contact us by email.") : error.message;
+      note.scrollIntoView?.({block:"nearest"});
     } finally {
       if (fields) {
         form.inert = false;

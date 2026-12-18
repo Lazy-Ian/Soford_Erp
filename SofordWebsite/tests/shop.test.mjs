@@ -147,3 +147,11 @@ test("tab recovery retains only digest, time and ID and honors expiry",async()=>
   ctx.localStorage.getItem=()=>{throw Error("private")};
   assert.equal((await ctx.reserveInquiry("digest",fresh.entry,false)).entry.id,fresh.entry.id);
 });
+
+test("optional international phone numbers match server limits", () => {
+  const ctx=setup();
+  for (const value of ["","  ","+1234567"," +1 202-555-0123 ","+123456789012345"])
+    assert.equal(ctx.validPhone(value),true,value);
+  for (const value of ["+0123456789","+1234567890123456","+1------","+123456","123456789","+1(23)4567"])
+    assert.equal(ctx.validPhone(value),false,value);
+});

@@ -1,5 +1,7 @@
 // Shared shopping controls. Product data stays in the published catalog.
 const shopLabels = {
+  removeItem:["Remove item","移除商品","Quitar producto","Remover produto","Retirer le produit","Artikel entfernen","Удалить товар","إزالة المنتج"],
+  phoneHint:["Use + and 7–15 digits including country code.","请输入 + 和含国家代码的 7–15 位数字。","Usa + y 7–15 dígitos con prefijo de país.","Use + e 7–15 dígitos com o código do país.","Saisissez + et 7 à 15 chiffres avec indicatif pays.","+ und 7–15 Ziffern mit Landesvorwahl eingeben.","Введите + и 7–15 цифр с кодом страны.","أدخل + و7–15 رقمًا مع رمز البلد."],
   badFile:["Select a valid PNG image up to 512 KiB.","请选择不超过 512 KiB 的有效 PNG 图片。","Elige un PNG válido de hasta 512 KiB.","Escolha um PNG válido de até 512 KiB.","Choisissez un PNG valide de 512 Kio maximum.","Gültiges PNG bis 512 KiB wählen.","Выберите PNG размером до 512 КиБ.","اختر صورة PNG صالحة لا تتجاوز 512 كيلوبايت."],
   clearBasket:["Clear quote list","清空询价清单","Vaciar lista de cotización","Limpar lista de cotação","Vider la liste de devis","Anfrageliste leeren","Очистить список запроса","إفراغ قائمة طلب الأسعار"],
   clearDraft:["Remove {n} items and the inquiry draft, including any attachment?","确认清空 {n} 款商品及询价草稿（含附件）？","¿Eliminar {n} artículos y el borrador con sus adjuntos?","Remover {n} itens e o rascunho com anexos?","Supprimer {n} articles et le brouillon avec ses pièces jointes ?","{n} Artikel und Entwurf samt Anhang löschen?","Удалить позиции ({n}) и черновик с вложениями?","هل تريد حذف المنتجات ({n}) ومسودة الطلب مع المرفقات؟"],
@@ -121,6 +123,76 @@ function modal(content, title, kind = "") {
   return box;
 }
 
+// Keep a single mobile action row. Only observe controls intersecting its footprint.
+function mobileActions(bar) {
+  const dock=document.querySelector(".dock"), top=document.querySelector(".to-top");
+  const catalog=document.body.dataset.page==="catalog";
+  const mobile=matchMedia(catalog ? "(max-width:1024px)" : "(max-width:820px)");
+  const targets=[
+    ".card-tools",".card-actions",".pick",".form-actions",".pd-actions",".progress",
+    "[data-more] button",".site-footer a",".toolbar button",".filter-open",
+    ".area-tool button",".pd-thumbs",".segments",".form input",".form select",".form textarea",
+    ".form button",".hero-actions",".faq summary",".inline-compare"
+  ].join(",");
+  const blocked=new Set();
+  let observer, height=0, viewportHeight=0;
+  const observe=node=>{
+    if(node.nodeType!==1 || !observer || node.closest("dialog,.dock")) return;
+    if(node.matches(targets)) observer.observe(node);
+    node.querySelectorAll(targets).forEach(el=>{ if(!el.closest("dialog,.dock")) observer.observe(el); });
+  };
+  const layout=()=>{
+    // Keep the reserved space stable while the soft keyboard hides the row.
+    if (mobile.matches && document.body.classList.contains("typing")) return;
+    const size=mobile.matches ? dock.offsetHeight : 0;
+    if(size===height && viewportHeight===innerHeight) return;
+    height=size;
+    viewportHeight=innerHeight;
+    document.documentElement.style.setProperty("--dock-height",height+"px");
+    observer?.disconnect();
+    observer=null;
+    blocked.clear();
+    dock.classList.remove("yield-space");
+    if(!height || getComputedStyle(dock).position!=="fixed") return;
+    observer=new IntersectionObserver((entries,current)=>{
+      if(current!==observer) return;
+      for(const entry of entries) {
+        if(entry.isIntersecting && entry.target.isConnected) blocked.add(entry.target);
+        else blocked.delete(entry.target);
+      }
+      dock.classList.toggle("yield-space",blocked.size>0);
+    },{rootMargin:"-"+Math.max(0,innerHeight-height-2)+"px 0px 0px 0px"});
+    observe(document.body);
+  };
+  const place=()=>{
+    const host=mobile.matches ? dock : document.body;
+    if(catalog) {
+      if(mobile.matches) host.prepend(bar);
+      else document.querySelector(".filters .search").after(bar);
+    }
+    if(!bar.isConnected) host.append(bar);
+    host.append(top);
+    layout();
+  };
+  mobile.addEventListener("change",place);
+  place();
+  new ResizeObserver(layout).observe(dock);
+  addEventListener("resize",layout);
+  new MutationObserver(records=>{
+    if(!observer) return;
+    for(const record of records) {
+      record.addedNodes.forEach(observe);
+      for(const node of record.removedNodes) {
+        if(node.nodeType!==1 || node.isConnected) continue;
+        if(node.matches(targets)) observer.unobserve(node);
+        node.querySelectorAll(targets).forEach(el=>observer.unobserve(el));
+      }
+    }
+    for(const el of blocked) if(!el.isConnected) blocked.delete(el);
+    dock.classList.toggle("yield-space",blocked.size>0);
+  }).observe(document.body,{childList:true,subtree:true});
+}
+
 function siteControls() {
   document.documentElement.classList.toggle("light-catalog",lightCatalog());
   const top = document.createElement("button");
@@ -143,7 +215,14 @@ function siteControls() {
     if (top.hidden !== hidden) top.hidden = hidden;
   };
   update();
-  addEventListener("scroll", update, { passive: true });
+  let idle;
+  addEventListener("scroll", () => {
+    update();
+    if (!top.closest(".dock") || top.hidden) return;
+    top.classList.add("scrolling");
+    clearTimeout(idle);
+    idle=setTimeout(()=>top.classList.remove("scrolling"),180);
+  }, { passive: true });
   const compact = matchMedia("(max-width: 600px)");
   const language = document.querySelector(".lang-switch select");
   language.setAttribute("aria-label",label("language"));
@@ -291,7 +370,7 @@ function compareProducts() {
   const row = (name, cell) => "<tr><th>"+escapeHtml(name)+"</th>"+products.map(p=>"<td>"+cell(p)+"</td>").join("")+"</tr>";
   const textRow = (name, get) => row(name,p => escapeHtml(get(p) || "—"));
   const table = row(t("form.product","Product"), p =>
-    `<a href="product.html?id=${encodeURIComponent(p.id)}"><img data-fallback="${escapeHtml(p.images[0])}" src="${escapeHtml(thumbUrl(p.images[0],200))}" alt="" decoding="async" referrerpolicy="no-referrer">${escapeHtml(shortTitle(p.title))}</a>
+    `<a href="product.html?id=${encodeURIComponent(p.id)}"><img data-fallback="${escapeHtml(p.images[0])}" src="${escapeHtml(thumbUrl(p.images[0],200))}" alt="" decoding="async" referrerpolicy="no-referrer">${escapeHtml(p.title)}</a>
     <button data-remove="${escapeHtml(p.id)}" aria-label="${escapeHtml(t("catalog.remove","Remove"))}">×</button>`) +
     textRow(t("catalog.thickness","Thickness"),productThickRaw) +
     textRow(label("material"),p=>spec(p,"Material")) +
@@ -309,6 +388,26 @@ function compareProducts() {
   box.querySelector(".btn-primary").onclick = () => { box.close(); quickInquiry(products,false); };
 }
 
+// Preserve the form (including its FileList) across clear/undo and keep all
+// controls inside it so native validation and keyboard submission still work.
+function layoutInquiry(box,form) {
+  const head=document.createElement("div");
+  head.className="inquiry-heading";
+  const title=box.querySelector(":scope > h2") || form.querySelector(".pd-form-head h3");
+  head.append(title,box.querySelector(".dismiss"));
+  form.querySelector(".pd-form-head").remove();
+  const body=document.createElement("div");
+  body.className="inquiry-scroll";
+  const actions=form.querySelector(".form-actions");
+  for(const child of [...box.children]) if(child!==form) body.append(child);
+  for(const child of [...form.children]) if(child!==actions) body.append(child);
+  body.append(actions.querySelector(".form-note"));
+  form.prepend(body);
+  box.prepend(head);
+  box.classList.add("inquiry-dialog");
+  head.querySelector(".dismiss").focus({preventScroll:true});
+}
+
 function quickInquiry(products,sample) {
   const first = products[0];
   const multiple = products.length > 1;
@@ -322,6 +421,7 @@ function quickInquiry(products,sample) {
   form.dataset.draft = "quick-"+form.dataset.intent+"-"+products.map(p=>p.id).join(",");
   form.quoteProducts = products;
   bindInquiryForm(form,multiple ? null : first);
+  layoutInquiry(box,form);
   box.addEventListener("cancel",e=>{if(form.getAttribute("aria-busy")==="true") e.preventDefault();});
 }
 
@@ -394,7 +494,11 @@ function shopping() {
   } else if(document.querySelector(".hero-categories")) {
     bar.classList.add("inline-compare");
     document.querySelector(".hero-categories").after(bar);
-  } else document.body.append(bar);
+  }
+  document.addEventListener("click",e=>{
+    if(e.target.closest("[data-open-compare]")) compareProducts();
+  });
+  mobileActions(bar);
   updateComparison();
   document.addEventListener("change",e=>{
     if (!e.target.matches("[data-pick]")) return;
@@ -887,6 +991,7 @@ function openBasket(update,warning) {
   };
   if (!basket.length) { box.append("—"); return; }
   const reset = document.createElement("button");
+  reset.type="button";
   reset.className="btn btn-line";
   reset.textContent=label("clearBasket");
   reset.onclick=()=>{
@@ -894,9 +999,10 @@ function openBasket(update,warning) {
     const previous=basket;
     const draft=["draft:basket","lines:basket:retry","lines:basket:file"].map(key=>[key,saved(key,null)]);
     // Keep the original form only until this dialog closes so undo also restores its FileList.
-    const content=[...box.children].filter(el=>!el.matches(".dismiss"));
+    const content=[...box.children].filter(el=>!el.matches(".dismiss,.inquiry-heading"));
     content.forEach(el=>el.remove());
     basket=[];
+    heading.textContent=label("basket")+" · 0/12";
     draft.forEach(([key])=>save(key,null));
     update();
     const undo=document.createElement("button");
@@ -907,7 +1013,7 @@ function openBasket(update,warning) {
       draft.forEach(([key,value])=>save(key,value));
       undo.remove();
       box.append(...content);
-      update();
+      syncCount();
       reset.focus();
     };
     box.append(undo);
@@ -916,6 +1022,7 @@ function openBasket(update,warning) {
   box.append(reset);
   for (const row of basket.filter(x=>!byId.has(x.id))) {
     const missing = document.createElement("button");
+    missing.type="button";
     missing.className="chip";
     missing.textContent=row.id+" · "+t("pd.missing","Unavailable")+" ×";
     missing.onclick=()=>{if(basket.length===1) return reset.click();basket=basket.filter(x=>x!==row);syncCount();missing.remove();if(!basket.length)box.close();};
@@ -930,6 +1037,7 @@ function openBasket(update,warning) {
   form.clearBasket=()=>reset.click();
   form.onReceived=()=>{ basket=basket.filter(x=>!items.some(p=>p.id===x.id));update();reset.remove(); };
   bindInquiryForm(form,null);
+  layoutInquiry(box,form);
   box.oncancel=e=>{if(form.getAttribute("aria-busy")==="true") e.preventDefault();};
 }
 
@@ -968,6 +1076,11 @@ function validFileMetadata(file) {
   return file.type==="image/png" && file.size>=45 && file.size<=524288;
 }
 
+let inquirySequence=0;
+function validPhone(value) {
+  return !value.trim() || /^\+[1-9][0-9]{6,14}$/.test(value.trim().replace(/[ -]/g,""));
+}
+
 function inquiryFields(form,product) {
   const products = form.quoteProducts || (product?[product]:[]);
   const inBasket = form.dataset.draft==="basket";
@@ -989,8 +1102,28 @@ function inquiryFields(form,product) {
   let sendSeparately=false;
   const rows = inBasket ? basket : saved(key,[]);
   const actions = form.querySelector(".form-actions");
-  actions.insertAdjacentHTML("beforebegin",'<label class="field">'+label("phone")+'<input type="tel" name="phone" maxlength="30" autocomplete="tel" placeholder="+…" pattern="[+]([0-9 ]|\\-){7,29}"></label>'+
+  actions.insertAdjacentHTML("beforebegin",'<label class="field">'+label("phone")+'<input type="tel" name="phone" maxlength="30" autocomplete="tel" placeholder="+…"></label>'+
     '<label class="field">'+label("file")+' · PNG ≤512 KiB<input type="file" accept="image/png" name="reference"></label>');
+  const prefix="inquiry-"+(++inquirySequence);
+  const phone=form.elements.phone;
+  const warning=document.createElement("span");
+  warning.className="phone-warning";
+  warning.id=prefix+"-phone";
+  warning.setAttribute("aria-live","polite");
+  phone.closest(".field").append(warning);
+  phone.setAttribute("aria-label",label("phone"));
+  phone.setAttribute("aria-describedby",warning.id);
+  const validatePhone=()=>{
+    const message=validPhone(phone.value) ? "" : label("phoneHint");
+    phone.setCustomValidity(message);
+    phone.setAttribute("aria-invalid",String(!!message));
+    warning.textContent=message;
+  };
+  phone.addEventListener("blur",validatePhone);
+  phone.addEventListener("input",validatePhone);
+  phone.addEventListener("change",validatePhone);
+  form.addEventListener("reset",()=>queueMicrotask(validatePhone));
+  queueMicrotask(validatePhone);
   const persist = ()=>inBasket ? save("basket",basket) : save(key,rows);
   const lines = [];
   const editor=document.createElement("div");
@@ -1060,7 +1193,7 @@ function inquiryFields(form,product) {
     if (inBasket) {
       const remove=document.createElement("button");
       remove.type="button"; remove.textContent="×";remove.className="chip";
-      remove.setAttribute("aria-label",t("catalog.remove","Remove")+" · "+p.id);
+      remove.setAttribute("aria-label",label("removeItem")+" · "+p.id);
       remove.onclick=()=>{
         if (basket.length === 1) return form.clearBasket();
         basket=basket.filter(x=>x!==row);
@@ -1125,7 +1258,7 @@ function inquiryFields(form,product) {
   const fileWarning=document.createElement("span");
   fileWarning.className="file-warning";
   fileWarning.setAttribute("role","alert");
-  fileWarning.id="reference-warning";
+  fileWarning.id=prefix+"-reference";
   fileInput.setAttribute("aria-describedby",fileWarning.id);
   discard.before(fileWarning);
   let invalidFile=null;
@@ -1146,6 +1279,7 @@ function inquiryFields(form,product) {
     separate.hidden=!number;
     submit.hidden=!!number;
     if(number) form.querySelector(".form-note").textContent="";
+    receipt.scrollIntoView({block:"nearest"});
   }
   receipt.className="field full receipt-status";
   receipt.setAttribute("aria-live","polite");

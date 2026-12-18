@@ -607,7 +607,7 @@ img[data-failed] { object-fit: contain; padding: 15%; background: var(--paper); 
   .faq details { padding-block: 14px; }
   .faq details[open] { padding-inline-start: 12px; }
   .faq details p { margin-top: 10px; }
-  .to-top, .compare-bar { bottom: calc(90px + env(safe-area-inset-bottom)); }
+
   .dock { gap: 8px; padding-inline: 12px; }
   .dock .btn { padding: 9px 8px; min-height: 46px; white-space: normal; text-align: center; font-size: 14px; }
   body { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
@@ -723,9 +723,10 @@ img[data-failed] { object-fit: contain; padding: 15%; background: var(--paper); 
   .filters { position:static; }
   .nav.open { overflow:auto; overscroll-behavior:contain; }
 }
-html { scroll-padding-block:130px calc(160px + env(safe-area-inset-bottom)); }
+html { scroll-padding-block:calc(var(--header) + 16px) max(84px,calc(var(--dock-height,0px) + 12px)); }
+html:has(.pd-nav) { scroll-padding-top:calc(var(--header) + 72px); }
 .shop-dialog { max-height:min(92dvh,var(--available,100dvh)); overflow:auto; }
-body:has(> .compare-bar:not([hidden])) { padding-bottom:calc(160px + env(safe-area-inset-bottom)); }
+
 body.typing :is(.dock,.compare-bar,.to-top) { display:none; }
 @media(max-height:480px) {
   .site-header { position:relative; }
@@ -930,4 +931,98 @@ body.typing :is(.dock,.compare-bar,.to-top) { display:none; }
 }
 @media (max-width:600px) {
   .catalog section:has(.skeleton.filtered) .toolbar-lead { width:100%; min-height:28px; }
+}
+
+
+/* A single action row with room for safe areas and translated labels. */
+@media(max-width:1024px) {
+  .dock { gap:6px; padding-inline:max(8px,env(safe-area-inset-left)) max(8px,env(safe-area-inset-right)); }
+  .dock .compare-bar,.dock .to-top { position:static; flex:none; box-shadow:none; }
+  .dock .compare-bar { max-width:55%; }
+  .dock .compare-bar button { padding:4px 8px; font-size:13px; overflow-wrap:anywhere; }
+  .dock .compare-bar button + button { min-width:44px; font-size:20px; }
+  .dock:has(.compare-bar:not([hidden])) :is(.dock-link,.to-top) { display:none; }
+  .dock .btn,.dock-link { min-width:0; overflow-wrap:anywhere; line-height:1.2; }
+  .dock .to-top.scrolling { visibility:hidden; }
+
+  .dock-link { padding-inline:4px; }
+}
+@media(max-width:1024px) and (min-height:481px) {
+  body:has(.dock .to-top) { padding-bottom:var(--dock-height,74px); }
+}
+@media(max-height:480px) {
+  html { scroll-padding-block:12px; }
+  body { padding-bottom:0; }
+}
+.card-meta { flex-direction:column; gap:5px; }
+.card h3 { -webkit-line-clamp:3; min-height:4.05em; overflow-wrap:anywhere; }
+.card-img img { padding:clamp(7px,4%,14px); }
+.card-id { color:var(--muted); font-size:12px; overflow-wrap:anywhere; }
+
+/* Keep the close and send targets outside the scrolling form fields. */
+.shop-dialog.inquiry-dialog[open] {
+  display:flex; flex-direction:column; overflow:hidden; padding:0;
+  width:min(740px,96vw); max-height:min(94dvh,var(--available,100dvh));
+}
+.inquiry-heading,.inquiry-dialog .form-actions {
+  flex:none; display:flex; align-items:center; gap:8px; justify-content:space-between;
+  padding:8px 16px; background:white;
+}
+.inquiry-heading { border-bottom:1px solid var(--line); }
+.inquiry-heading :is(h2,h3) { font-size:clamp(16px,3vw,21px); margin:0; overflow-wrap:anywhere; }
+.inquiry-heading .dismiss { position:static; margin:0; flex:none; }
+.inquiry-dialog .form { display:flex; flex-direction:column; min-height:0; padding:0; gap:0; }
+.inquiry-scroll {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px;
+  min-height:0; overflow:auto; overscroll-behavior:contain; padding:16px; scroll-padding:12px;
+}
+.inquiry-scroll > :is(.full,.form-note,.form-confirm,.file-warning,[role=alert]) { grid-column:1/-1; }
+.inquiry-scroll > * { min-width:0; overflow-wrap:anywhere; }
+.inquiry-scroll > .btn { justify-self:start; grid-column:1/-1; }
+.inquiry-dialog .form-actions { border-top:1px solid var(--line); padding-bottom:max(8px,env(safe-area-inset-bottom)); flex-wrap:nowrap; }
+.inquiry-dialog .form-actions .btn { flex:1; white-space:normal; min-height:44px; padding:8px; overflow-wrap:anywhere; }
+.inquiry-dialog .form-actions a { padding-block:10px; }
+.inquiry-dialog .form.is-sent :is(.form-actions,.form-note) { display:none; }
+.inquiry-dialog > .btn { margin:16px; white-space:normal; }
+.phone-warning:not(:empty) { display:block; margin-top:6px; color:#922c16; font-size:14px; }
+.form [aria-invalid=true] { border-color:#922c16; }
+@media(max-width:600px) {
+  .inquiry-scroll { grid-template-columns:minmax(0,1fr); padding:12px; }
+  .inquiry-heading,.inquiry-dialog .form-actions { padding-inline:10px; }
+}
+@media(max-height:480px) {
+  .inquiry-heading,.inquiry-dialog .form-actions { padding-block:2px; }
+}
+
+.pick label { display:flex; align-items:center; gap:5px; min-height:44px; flex:1; cursor:pointer; min-width:0; overflow-wrap:anywhere; }
+.pick [data-open-compare] { display:none; }
+@media(max-width:1024px) {
+  .pick { padding-inline:6px; gap:0; }
+  .pick:has(:checked) [data-open-compare] { display:block; border:none; border-radius:12px; background:#e5f5e7; color:var(--accent-dark); font-size:20px; width:44px; min-height:44px; flex:none; cursor:pointer; }
+  [dir=rtl] [data-open-compare] { transform:scaleX(-1); }
+}
+@media(max-width:1024px) and (min-height:481px) {
+  body:has(.dock .to-top) { position:relative; }
+  .dock.yield-space { position:absolute; bottom:0; }
+}
+@media(min-width:821px) and (max-height:480px) {
+  body > .compare-bar,body > .to-top { position:static; width:fit-content; margin:8px 16px; }
+}
+
+@media(min-width:821px) and (max-width:1024px) {
+  [data-page=catalog] .dock {
+    display:flex; align-items:center; padding-block:8px calc(8px + env(safe-area-inset-bottom));
+    background:var(--paper); border-top:1px solid var(--line); z-index:60;
+  }
+  [data-page=catalog] .dock .btn { flex:1; }
+  [data-page=catalog] .dock-link { padding:10px; font-weight:700; text-decoration:none; }
+}
+@media(min-width:821px) and (max-width:1024px) and (min-height:481px) {
+  [data-page=catalog] .dock { position:fixed; inset-inline:0; bottom:0; }
+  [data-page=catalog] .dock.yield-space { position:absolute; }
+}
+.filters .compare-bar { position:static; max-width:100%; box-shadow:none; }
+.filters .compare-bar button:first-child { flex:1; padding-inline:6px; overflow-wrap:anywhere; }
+@media(min-width:821px) and (max-width:1359px) {
+  body > .to-top { position:static; margin:8px auto; }
 }
