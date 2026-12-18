@@ -326,6 +326,16 @@ pre.code.tall { max-height: 560px; }
 .image-card .badge { justify-self: start; padding: 1px 6px; border-radius: 4px; color: #fff; background: var(--brand); font-size: 11px; }
 .image-card small { overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .image-actions { display: flex; justify-content: flex-end; }
+.publication-review, .publication-row, .publication-images { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 16px; overflow-wrap:anywhere; }
+.publication-review { border:1px solid var(--line); padding:12px; border-radius:8px; }
+.publication-row, .publication-row b, .publication-review details { grid-column:1/-1; }
+.publication-row { border-top:1px solid var(--line); padding-top:6px; }
+.publication-review summary { cursor:pointer; color:var(--brand); padding:8px 0; }
+.publication-images figure { margin:0; }
+.publication-note { grid-column:1/-1; font-size:13px; }
+.publication-images.compact img { max-width:173px; }
+.publication-review button[aria-pressed=true] { background:var(--brand); color:white; }
+.publication-images img { display:block; width:min(100%,245px); aspect-ratio:1; object-fit:contain; padding:6px; background:white; }
 .image-add { display: flex; gap: 8px; }
 
 /* Toasts */

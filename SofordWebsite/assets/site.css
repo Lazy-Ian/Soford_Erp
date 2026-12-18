@@ -288,6 +288,8 @@ li.footer-contact-gap { margin-top: 8px; }
 .segments label:has(input:checked) { background: var(--ink); color: var(--white); border-color: var(--ink); }
 .segments label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .form-note { font-size: 13px; color: var(--muted); }
+.file-warning:not(:empty) { display:block; margin-top:6px; color:#922c16; font-weight:600; overflow-wrap:anywhere; }
+.form.is-sent .discard-image { display:none; }
 .form-actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .form-confirm { display: none; padding: 12px 0 8px; }
 .form.is-sent .field, .form.is-sent .form-actions { display: none; }

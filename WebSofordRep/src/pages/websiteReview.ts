@@ -1,4 +1,18 @@
-import type { ProductDraft } from '../api'
+import type { PriceTier, ProductDraft } from '../api'
+
+export function tierReview(snapshot: PriceTier[], draft: PriceTier[]) {
+  if (!snapshot.length && draft.length) return '官网快照未列出阶梯明细，请按报价单核对草稿档位'
+  if (snapshot.length && !draft.length) return '草稿未保留官网阶梯明细，请确认是否采用单价'
+  const before = new Map(snapshot.map(t => [t.quantity, t.price]))
+  const after = new Map(draft.map(t => [t.quantity, t.price]))
+  const groups: [string, number[]][] = [
+    ['草稿新增档位', [...after.keys()].filter(q => !before.has(q))],
+    ['草稿缺少档位', [...before.keys()].filter(q => !after.has(q))],
+    ['同档单价不同', [...before.keys()].filter(q => after.has(q) && before.get(q) !== after.get(q))],
+  ]
+  return groups.filter(([, values]) => values.length)
+    .map(([name, values]) => name + ' ≥ ' + values.sort((a,b) => a-b).join('、≥ ')).join('；')
+}
 
 export function websiteReview(item: ProductDraft & { hasDescription?: boolean }) {
   const checks: [string, boolean][] = [

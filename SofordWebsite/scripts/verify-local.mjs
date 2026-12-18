@@ -1,6 +1,7 @@
 // Optional Edge/Playwright regression. Only loopback GETs are permitted.
 // SOFORD_PREVIEW must point to an isolated same-origin API and website.
 import {createRequire} from "node:module";
+import {readFile} from "node:fs/promises";
 import assert from "node:assert/strict";
 
 const {chromium} = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || "playwright-core");
@@ -125,7 +126,18 @@ try {
     const dialog=page.locator("dialog[open]");
     await dialog.locator("[type=number]").fill("4567");
     await dialog.locator("textarea").fill("Blue tiles");
-    await dialog.locator("[type=file]").setInputFiles({name:"tile.png",mimeType:"image/png",buffer:Buffer.from("test")});
+    const file=dialog.locator("[type=file]");
+    await file.setInputFiles({name:"tile.jpg",mimeType:"image/jpeg",buffer:Buffer.alloc(100)});
+    assert.ok(await dialog.locator(".file-warning").isVisible());
+    assert.equal(await file.evaluate(el=>el.validity.valid),false);
+    await file.setInputFiles({name:"renamed.png",mimeType:"image/png",buffer:Buffer.alloc(100)});
+    await page.waitForFunction(()=>document.querySelector('dialog[open] [type=file]')?.validity.customError);
+    await dialog.locator(".discard-image").click();
+    assert.equal(await file.evaluate(el=>el.files.length),0);
+    assert.equal(await file.evaluate(el=>el.validity.valid),true);
+    assert.equal(await dialog.locator("textarea").inputValue(),"Blue tiles");
+    await file.setInputFiles({name:"tile.png",mimeType:"image/png",buffer:await readFile(new URL("../assets/favicon.png", import.meta.url))});
+    assert.equal(await file.evaluate(el=>el.validity.valid),true);
     for (const accept of [false,true]) {
       page.once("dialog",prompt=>accept ? prompt.accept() : prompt.dismiss());
       await dialog.getByText("Clear quote list",{exact:true}).click();

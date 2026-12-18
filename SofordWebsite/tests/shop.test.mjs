@@ -106,6 +106,13 @@ test("only narrow low-density two-column cards use economy thumbnails",()=>{
   }
 });
 
+test("attachment metadata matches the server size limits",()=>{
+  const ctx=setup();
+  for (const size of [45,524288]) assert.equal(ctx.validFileMetadata({type:"image/png",size}),true);
+  for (const size of [0,44,524289]) assert.equal(ctx.validFileMetadata({type:"image/png",size}),false);
+  assert.equal(ctx.validFileMetadata({type:"image/jpeg",size:100}),false);
+});
+
 test("area estimate rounds to whole square metres and respects MOQ",()=>{
   const {areaQuantity}=setup();
   assert.equal(areaQuantity(1000,"ft²",10),93);

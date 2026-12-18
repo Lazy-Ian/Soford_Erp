@@ -217,7 +217,7 @@ function cardHtml(p, previewWidth = 350, priority = false) {
           </div>
         </div>
       </a>
-      ${typeof cardTools==="function"?cardTools(p):""}<label class="pick"><input type="checkbox" data-pick> ${typeof label === "function" ? label("compare") : "Compare"}</label>
+      ${typeof cardTools==="function"?cardTools(p):""}<label class="pick"><input type="checkbox" data-pick ${typeof comparisonState==="function"?comparisonState(p.id):""}> ${typeof label === "function" ? label("compare") : "Compare"}</label>
       <div class="card-actions">
         <a class="quote" href="${quoteHref}">${escapeHtml(t("card.quote", "Quote"))}</a>
         <a href="${sampleHref}">${escapeHtml(t("card.sample", "Sample"))}</a>
@@ -1141,7 +1141,6 @@ function renderCatalog() {
       history.replaceState({shown:state.shown-first, y:initial ? history.state?.y : 0}, "", url);
       if (!append) metadata();
       if (initial && history.state.y) window.scrollTo({top:history.state.y,behavior:"instant"});
-      updateComparison();
     } catch {
       if (version !== request) return;
       done.textContent = label("close");

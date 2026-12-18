@@ -12,7 +12,7 @@ import { downloadUrl, formatDate, formatPrice, jobKindLabel, jobStatusLabel, pub
 import { websiteReview } from './websiteReview'
 import { ProductEditor } from './ProductEditor'
 
-type Filter = 'website-prices' | 'website-terms' | 'website-width' | 'website-roll' | 'website-titles' | 'website-review' | 'all' | 'incomplete' | 'ready' | 'needs-content' | 'changes' | 'missing' | 'few-keywords' | 'website-changes' | 'website-visible' | 'website-hidden' | PublishState
+type Filter = 'website-moq' | 'website-prices' | 'website-terms' | 'website-width' | 'website-roll' | 'website-titles' | 'website-review' | 'all' | 'incomplete' | 'ready' | 'needs-content' | 'changes' | 'missing' | 'few-keywords' | 'website-changes' | 'website-visible' | 'website-hidden' | PublishState
 
 const filters: { key: Filter; label: string }[] = [
   { key: 'all', label: '全部' },
@@ -25,6 +25,7 @@ const filters: { key: Filter; label: string }[] = [
   { key: 'incomplete', label: '新品待完善' },
   { key: 'ready', label: '新品可发布' },
   { key: 'website-prices', label: '起订量与阶梯价核对' },
+  { key: 'website-moq', label: '起订量与官网不同' },
   { key: 'website-terms', label: '官网供货条件变更' },
   { key: 'website-width', label: '宽度待核对' },
   { key: 'website-roll', label: '卷材分类复核' },
@@ -62,6 +63,7 @@ function matchesFilter(item: Product, filter: Filter) {
     case 'few-keywords': return published && item.keywords.length < 3
     case 'website-prices': return websiteReview(item).pricingNotes.length > 0 || !!item.websiteTermsChanged?.some(name => ['起订量','阶梯价','单价','币种'].includes(name))
     case 'website-terms': return !!item.websiteTermsChanged?.length
+    case 'website-moq': return !!item.websiteTermsChanged?.includes('起订量')
     case 'website-width': return websiteReview(item).widthConflict
     case 'website-roll': return websiteReview(item).conflict
     case 'website-titles': return !!item.websitePublicId && websiteReview(item).missingTitles.length > 0
@@ -158,7 +160,7 @@ export function ProductsPage() {
         if (accountFilter === 'none' ? owner || item.accountId : owner?.id !== accountFilter && item.accountId !== accountFilter) return false
       }
       if (!key) return true
-      return [item.sku, item.title, item.categoryId, item.remoteProductId ?? '', item.brandName].some((value) => value.toLowerCase().includes(key))
+      return [item.sku, item.title, item.categoryId, item.remoteProductId ?? '', item.websitePublicId ?? '', item.brandName].some((value) => value.toLowerCase().includes(key))
     })
   }, [products, query, filter, accountFilter, accounts])
 
@@ -463,7 +465,7 @@ export function ProductsPage() {
       >
         <label className="search">
           <Search size={17} />
-          <input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1) }} placeholder="搜索 SKU / 标题 / 类目 / Alibaba 商品 ID" />
+          <input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1) }} placeholder="搜索 SKU / 标题 / 类目 / Alibaba 或官网 ID" />
         </label>
         <div className="segmented">
           {filters.map((item) => (

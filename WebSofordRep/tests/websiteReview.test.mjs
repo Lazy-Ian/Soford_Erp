@@ -1,6 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { rearrangeImages, websiteReview } from '../src/pages/websiteReview.ts'
+import { rearrangeImages, websiteReview, tierReview } from '../src/pages/websiteReview.ts'
+
+test('missing tiers are distinct from changed prices', () => {
+  const a = { quantity: 100, price: 8 }, b = { quantity: 500, price: 7 }
+  assert.match(tierReview([], [a]), /未列出/)
+  assert.match(tierReview([a], []), /未保留/)
+  assert.equal(tierReview([a,b], [b,a]), '')
+  assert.equal(tierReview([a,b], [{ ...a, price: 9 }, { quantity: 200, price: 8 }]),
+    '草稿新增档位 ≥ 200；草稿缺少档位 ≥ 500；同档单价不同 ≥ 100')
+})
 
 const item = {
   title: 'Rubber roll', images: ['a','b','c'], websiteOptions: 'Red | 1\nBlue | 2\nGreen | 3',

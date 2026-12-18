@@ -6,6 +6,7 @@ import { useInitialLoad } from '../hooks'
 import { Modal, Spinner } from '../components/ui'
 import { useApp } from '../context'
 import { splitList } from '../format'
+import { PublicationReview } from './PublicationReview'
 
 const MAX_IMAGES = 6
 
@@ -285,6 +286,7 @@ export function ProductEditor({ product, saving, onClose, onSave }: {
 
         <fieldset>
           <legend>类目与属性</legend>
+          <PublicationReview product={product} draft={form} />
           <p className="muted">官网资料完整度 {review.score}% · 按标题、主图、详情、起订量、单位、交期和价格计算，仅供核对。</p>
           <p className="muted">当前草稿 · 规格 {review.optionCount} 组 · 有效价格档位 {review.tierCount} 个 · {review.missingTitles.length ? '待补标题语言 ' + review.missingTitles.join('、') : '七种非英语标题已填写'}。请按供货资料核对，保存草稿后仍需单独同步。</p>
           {review.notes.map(note => <p key={note} className="warn">{note}</p>)}

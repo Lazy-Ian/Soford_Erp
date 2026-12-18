@@ -1,5 +1,6 @@
 // Shared shopping controls. Product data stays in the published catalog.
 const shopLabels = {
+  badFile:["Select a valid PNG image up to 512 KiB.","请选择不超过 512 KiB 的有效 PNG 图片。","Elige un PNG válido de hasta 512 KiB.","Escolha um PNG válido de até 512 KiB.","Choisissez un PNG valide de 512 Kio maximum.","Gültiges PNG bis 512 KiB wählen.","Выберите PNG размером до 512 КиБ.","اختر صورة PNG صالحة لا تتجاوز 512 كيلوبايت."],
   clearBasket:["Clear quote list","清空询价清单","Vaciar lista de cotización","Limpar lista de cotação","Vider la liste de devis","Anfrageliste leeren","Очистить список запроса","إفراغ قائمة طلب الأسعار"],
   clearDraft:["Remove {n} items and the inquiry draft, including any attachment?","确认清空 {n} 款商品及询价草稿（含附件）？","¿Eliminar {n} artículos y el borrador con sus adjuntos?","Remover {n} itens e o rascunho com anexos?","Supprimer {n} articles et le brouillon avec ses pièces jointes ?","{n} Artikel und Entwurf samt Anhang löschen?","Удалить позиции ({n}) и черновик с вложениями?","هل تريد حذف المنتجات ({n}) ومسودة الطلب مع المرفقات؟"],
   undoClear:["Restore quote list and draft","撤销清空，恢复清单与草稿","Restaurar lista y borrador","Restaurar lista e rascunho","Restaurer la liste et le brouillon","Liste und Entwurf wiederherstellen","Восстановить список и черновик","استعادة القائمة والمسودة"],
@@ -267,14 +268,20 @@ function filterControls(onReset) {
   return panel;
 }
 
+// New pages inherit the selection without revisiting earlier cards.
+function comparisonState(id) {
+  return selection.includes(id) ? "checked" : selection.length >= 4 ? "disabled" : "";
+}
+
 function updateComparison() {
   const bar = document.querySelector(".compare-bar");
   if (!bar) return;
   bar.hidden = !selection.length;
   bar.firstChild.textContent = label("compare")+" · "+selection.length+"/4";
   document.querySelectorAll("[data-pick]").forEach(input => {
-    input.checked = selection.includes(input.closest(".card").dataset.id);
-    input.disabled = !input.checked && selection.length >= 4;
+    const state = comparisonState(input.closest(".card").dataset.id);
+    if (input.checked !== (state==="checked")) input.checked = state==="checked";
+    if (input.disabled !== (state==="disabled")) input.disabled = state==="disabled";
   });
   save("compare",selection);
 }
@@ -284,7 +291,7 @@ function compareProducts() {
   const row = (name, cell) => "<tr><th>"+escapeHtml(name)+"</th>"+products.map(p=>"<td>"+cell(p)+"</td>").join("")+"</tr>";
   const textRow = (name, get) => row(name,p => escapeHtml(get(p) || "—"));
   const table = row(t("form.product","Product"), p =>
-    `<a href="product.html?id=${encodeURIComponent(p.id)}"><img src="${escapeHtml(p.images[0])}" alt="">${escapeHtml(shortTitle(p.title))}</a>
+    `<a href="product.html?id=${encodeURIComponent(p.id)}"><img data-fallback="${escapeHtml(p.images[0])}" src="${escapeHtml(thumbUrl(p.images[0],200))}" alt="" decoding="async" referrerpolicy="no-referrer">${escapeHtml(shortTitle(p.title))}</a>
     <button data-remove="${escapeHtml(p.id)}" aria-label="${escapeHtml(t("catalog.remove","Remove"))}">×</button>`) +
     textRow(t("catalog.thickness","Thickness"),productThickRaw) +
     textRow(label("material"),p=>spec(p,"Material")) +
@@ -537,16 +544,22 @@ function collectionTools() {
   tools.className = "collection";
   document.querySelector(".lang-switch").before(tools);
   tools.innerHTML = '<button aria-label="'+label("favorites")+'"></button><button aria-label="'+label("basket")+'"></button>';
-  const update = () => {
+  const updateFavorites = () => {
     tools.firstChild.textContent = "♥ "+favorites.length;
-    tools.lastChild.innerHTML = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 3h14v18H5zM8 8h8m-8 4h8m-8 4h5"/></svg> '+basket.length;
-    document.querySelectorAll("[data-fav]").forEach(btn=>btn.setAttribute("aria-pressed",favorites.includes(btn.closest("[data-id]").dataset.id)));
+    document.querySelectorAll("[data-fav]").forEach(btn=>{
+      const pressed = String(favorites.includes(btn.closest("[data-id]").dataset.id));
+      if (btn.getAttribute("aria-pressed") !== pressed) btn.setAttribute("aria-pressed",pressed);
+    });
     save("favorites",favorites);
+  };
+  const update = () => {
+    tools.lastChild.innerHTML = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 3h14v18H5zM8 8h8m-8 4h8m-8 4h5"/></svg> '+basket.length;
     save("basket",basket);
   };
+  updateFavorites();
   update();
   tools.firstChild.onclick = () => {modal('<h2>'+label("favorites")+'</h2><div class="grid">'+
-    (favorites.map(id=>cardHtml(byId.get(id))).join("") || "—")+'</div>',label("favorites"),"comparison");updateComparison();};
+    (favorites.map(id=>cardHtml(byId.get(id))).join("") || "—")+'</div>',label("favorites"),"comparison");};
   document.querySelectorAll('.header-cta,.dock .btn-primary,.hero-actions a[href="#contact"]').forEach(link=>{
     if (document.body.dataset.page==="product") return;
     link.addEventListener("click",e=>{
@@ -566,7 +579,7 @@ function collectionTools() {
       quote.focus();
     });
   });
-  tools.lastChild.onclick = () => {update(); openBasket(update);};
+  tools.lastChild.onclick = () => openBasket(update);
   addEventListener("pageshow",e=>{
     if (e.persisted && (JSON.stringify(saved("basket",basket))!==JSON.stringify(basket) ||
       JSON.stringify(saved("favorites",favorites))!==JSON.stringify(favorites))) location.reload();
@@ -579,6 +592,7 @@ function collectionTools() {
     if (btn.hasAttribute("data-fav")) {
       favorites = favorites.includes(id) ? favorites.filter(x=>x!==id) : [id,...favorites].slice(0,20);
       if (!favorites.includes(id) && btn.closest("dialog.comparison")) btn.closest(".card")?.remove();
+      updateFavorites();
     } else if (btn.hasAttribute("data-preview")) {
       const box = modal(cardHtml(p,cardImageWidth()),label("preview"),"preview-box");
       box.querySelector("[data-preview]").remove();
@@ -587,7 +601,6 @@ function collectionTools() {
       title.dir="auto";
       title.insertAdjacentHTML("afterend",'<div class="pd-highlight">'+highlightCells(p)+'</div><small>'+escapeHtml(t("pd.lead","Lead time")+" · "+leadTimeText(p)+(p.leadTimeDays?" "+t("pd.days","days"):""))+'</small>');
       box.querySelector(".pick").remove();
-      updateComparison();
     } else {
       const existing = basket.find(x=>x.id===id);
       if (!existing && basket.length>=12) {
@@ -602,9 +615,9 @@ function collectionTools() {
           Object.assign(existing,current);
       }
       if(!existing) basket.push(current || {id,quantity:Math.max(1,p.moq),option:"",note:""});
+      update();
       openBasket(update);
     }
-    update();
   });
 }
 
@@ -943,6 +956,18 @@ async function reserveInquiry(fingerprint, previous, separate) {
   return globalThis.navigator?.locks?.request ? navigator.locks.request(key,reserve) : reserve();
 }
 
+async function validPng(file) {
+  if (!validFileMetadata(file)) return false;
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  return [137,80,78,71,13,10,26,10].every((n,i)=>bytes[i]===n)
+    && [73,72,68,82].every((n,i)=>bytes[i+12]===n)
+    && [73,69,78,68].every((n,i)=>bytes[bytes.length-8+i]===n);
+}
+
+function validFileMetadata(file) {
+  return file.type==="image/png" && file.size>=45 && file.size<=524288;
+}
+
 function inquiryFields(form,product) {
   const products = form.quoteProducts || (product?[product]:[]);
   const inBasket = form.dataset.draft==="basket";
@@ -1084,7 +1109,9 @@ function inquiryFields(form,product) {
       };
       preview.append(text,withNotes,open);
     });
-    refresh();form.addEventListener("input",refresh);form.addEventListener("change",refresh);
+    refresh();
+    form.addEventListener("input",e=>{if(e.target===form || editor.contains(e.target)) refresh();});
+    editor.addEventListener("change",refresh);
     actions.append(link);
   }
   const summary=document.createElement("output");
@@ -1095,7 +1122,20 @@ function inquiryFields(form,product) {
   const discard=document.createElement("button");
   discard.className="chip discard-image";discard.type="button";discard.textContent=label("discard");
   fileInput.closest(".field").after(discard);
-  discard.onclick=()=>{save(key+":file",null);refreshSummary();};
+  const fileWarning=document.createElement("span");
+  fileWarning.className="file-warning";
+  fileWarning.setAttribute("role","alert");
+  fileWarning.id="reference-warning";
+  fileInput.setAttribute("aria-describedby",fileWarning.id);
+  discard.before(fileWarning);
+  let invalidFile=null;
+  discard.onclick=()=>{
+    fileInput.value="";
+    invalidFile=null;
+    save(key+":file",null);
+    refreshSummary();
+    fileInput.focus({preventScroll:true});
+  };
   const check=document.createElement("button");
   check.className="chip receipt-check";check.type="button";check.textContent=label("check");
   const receipt=document.createElement("output");
@@ -1150,14 +1190,26 @@ function inquiryFields(form,product) {
   const refreshSummary=()=>{
     const file=form.elements.reference.files[0];
     const missing=!!(!file && saved(key+":file",false));
-    discard.hidden=!missing;
-    fileInput.setCustomValidity(missing?label("reattach"):"");
+    discard.hidden=!missing && !file;
+    const problem=missing ? label("reattach") : file && (file===invalidFile || !validFileMetadata(file)) ? label("badFile") : "";
+    fileInput.setCustomValidity(problem);
+    fileInput.setAttribute("aria-invalid",String(Boolean(problem)));
+    if(fileWarning.textContent!==problem) fileWarning.textContent=problem;
     const parts=sample?[label("policy")]:lines.map(get=>{const x=get();return [x.id,x.option,x.quantity+" "+unitLabel(x.unit)].filter(Boolean).join(" / ");});
     summary.textContent=[lines.length?label("basket")+" ("+lines.length+")":t("form.general","General inquiry"),...parts,file?.name || (saved(key+":file",false)?label("reattach"):"")].filter(Boolean).join(" · ");
   };
-  fileInput.onchange=()=>{if(fileInput.files.length) save(key+":file",true);refreshSummary();};
-  form.addEventListener("input",refreshSummary);
-  form.addEventListener("change",refreshSummary);
+  fileInput.onchange=async()=>{
+    const file=fileInput.files[0];
+    invalidFile=null;
+    if(file) save(key+":file",true);
+    refreshSummary();
+    if(file && validFileMetadata(file) && !await validPng(file).catch(()=>false) && fileInput.files[0]===file){
+      invalidFile=file;
+      refreshSummary();
+    }
+  };
+  form.addEventListener("input",e=>{if(e.target===form || editor.contains(e.target)) refreshSummary();});
+  editor.addEventListener("change",refreshSummary);
   form.addEventListener("reset",()=>queueMicrotask(refreshSummary));
   refreshSummary();
   return {
@@ -1173,7 +1225,7 @@ function inquiryFields(form,product) {
       }
       const file=form.elements.reference.files[0];
       if (file) {
-        if (file.type!=="image/png" || file.size>524288) throw Error("PNG ≤512 KiB");
+        if (!await validPng(file).catch(()=>false)) throw Error(label("badFile"));
         body.image=await new Promise((resolve,reject)=>{
           const reader=new FileReader();
           reader.onload=()=>resolve(reader.result.split(",")[1]);

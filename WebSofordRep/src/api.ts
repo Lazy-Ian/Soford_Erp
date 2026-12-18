@@ -39,6 +39,16 @@ export type ProductDraft = {
 }
 
 export type Product = ProductDraft & {
+  websitePublication?: { product: {
+    category: string
+    images: string[]
+    moq: number
+    unit: string
+    currency: string
+    priceMin: number
+    priceMax: number
+    tiers: PriceTier[]
+  } } | null
   hasDescription?: boolean
   websiteTermsChanged?: string[]
   websitePublicId?: string | null
