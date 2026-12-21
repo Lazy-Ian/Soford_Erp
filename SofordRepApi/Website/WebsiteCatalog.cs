@@ -9,7 +9,11 @@ public sealed class WebsiteCatalog(ProductRepository products)
 {
     private readonly object _gate = new();
     private long _generation = -1;
-    internal sealed record Snapshot(IReadOnlyList<WebsiteProduct> Items, IReadOnlyDictionary<string,string> Descriptions);
+    internal sealed record Snapshot(IReadOnlyList<WebsiteProduct> Items, IReadOnlyDictionary<string,string> Descriptions)
+    {
+        // Derived data lives exactly as long as this published generation.
+        public Lazy<WebsiteBrowse.Summary> Summary { get; } = new(() => WebsiteBrowse.Summarize(Items));
+    }
 
     private Snapshot _snapshot = new([], new Dictionary<string,string>());
 

@@ -98,6 +98,25 @@ public static class WebsiteBrowse
             _ => filtered
         };
 
+    internal sealed record Summary(string[] Bases, object[] Groups, WebsiteProduct[] Featured);
+
+    internal static Summary Summarize(IReadOnlyList<WebsiteProduct> all)
+    {
+        var bases = all.GroupBy(p => p.Currency + "/" + p.Unit).OrderByDescending(g => g.Count()).Select(g => g.Key).ToArray();
+        var categories = all.GroupBy(p => p.Category).ToArray();
+        var groups = categories.Select(group =>
+        {
+            var primary = group.GroupBy(p => (p.Currency, p.Unit)).MaxBy(g => g.Count())!;
+            var thickness = group.SelectMany(Thickness).ToArray();
+            return new {
+                id = group.Key, count = group.Count(), first = new { images = group.First().Images.Take(1).ToArray() },
+                primary.Key.Currency, primary.Key.Unit, price = primary.Min(p => p.PriceMin),
+                range = thickness.Length == 0 ? Array.Empty<decimal>() : new[] { thickness.Min(), thickness.Max() }
+            };
+        }).ToArray();
+        return new(bases, groups, categories.SelectMany(g => g.Take(g.Key == "gym-tiles" ? 5 : 4)).ToArray());
+    }
+
     public static async Task<object> ViewAsync(WebsiteCatalog catalog, IQueryCollection query)
     {
         var snapshot = await catalog.ReadAsync();
@@ -108,23 +127,11 @@ public static class WebsiteBrowse
                 p.Translations.FirstOrDefault(t=>t.Lang==query["lang"] && t.Field=="Title")?.Value ?? p.Title).Distinct().Take(5) };
         if (view is not ("home" or "list" or "product")) return all;
 
-        var bases = all.GroupBy(p => p.Currency + "/" + p.Unit).OrderByDescending(g => g.Count()).Select(g => g.Key).ToArray();
-        var categories = all.GroupBy(p => p.Category).ToArray();
-        var groups = categories.Select(group =>
-        {
-            var primary = group.GroupBy(p => (p.Currency, p.Unit)).MaxBy(g => g.Count())!;
-            var thickness = group.SelectMany(Thickness).ToArray();
-            return new {
-                id = group.Key, count = group.Count(), first = new { images = group.First().Images.Take(1) },
-                primary.Key.Currency, primary.Key.Unit, price = primary.Min(p => p.PriceMin),
-                range = thickness.Length == 0 ? Array.Empty<decimal>() : new[] { thickness.Min(), thickness.Max() }
-            };
-        }).ToArray();
+        var (bases, groups, featured) = snapshot.Summary.Value;
         var id = query["id"].ToString();
-        var requested = all.FirstOrDefault(p => p.Id == id);
         var ids = query["ids"].ToString().Split(',', StringSplitOptions.RemoveEmptyEntries).Take(48).ToHashSet();
         if (view == "home") ids.Add(id);
-        var extra = all.Where(p => ids.Contains(p.Id)).ToArray();
+        var extra = ids.Count == 0 ? Array.Empty<WebsiteProduct>() : all.Where(p => ids.Contains(p.Id)).ToArray();
         string? description = null;
         int total = all.Count;
         WebsiteProduct[] items;
@@ -157,6 +164,7 @@ public static class WebsiteBrowse
         }
         else if (view == "product")
         {
+            var requested = all.FirstOrDefault(p => p.Id == id);
             items = [];
             if (requested is not null)
             {
@@ -165,7 +173,7 @@ public static class WebsiteBrowse
                     items = [requested, .. all.Where(p => p.Category == requested.Category && p.Id != id).Take(3)];
             }
         }
-        else items = categories.SelectMany(g => g.Take(g.Key == "gym-tiles" ? 5 : 4)).ToArray();
+        else items = featured;
         return new { items, total, bases, counts, size = all.Count, groups, extra, description };
     }
 }

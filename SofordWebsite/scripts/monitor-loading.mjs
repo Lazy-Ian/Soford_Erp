@@ -57,7 +57,7 @@ try {
           const assets=performance.getEntriesByType("resource").filter(r=>{
             const url=new URL(r.name);
             return url.origin===location.origin && /\/assets\/(site\.css|i18n-extra\.js|i18n\.js|shop\.js|site\.js)$/.test(url.pathname);
-          }).map(r=>({file:new URL(r.name).pathname.split("/").pop(),start:Math.round(r.startTime),
+          }).map(r=>({file:new URL(r.name).pathname.split("/").pop(),bytes:r.encodedBodySize,start:Math.round(r.startTime),
             end:Math.round(r.responseEnd),status:r.responseStatus}));
           const cutoff=api[0]?.startTime ?? nav.domContentLoadedEventEnd;
           const longTaskMs=Math.round(window.sample.longTasks.reduce((total,[start,duration])=>
@@ -66,6 +66,9 @@ try {
             utc,first,lcp,imageStart,imageDuration,loadDelay,decodeWait,
             apiStart:api.length ? Math.round(api[0].startTime) : null,
             apiEnd:api.length ? Math.round(api[0].responseEnd) : null,
+            apiWait:api.length ? Math.round(api[0].responseStart-api[0].requestStart) : null,
+            apiDownload:api.length ? Math.round(api[0].responseEnd-api[0].responseStart) : null,
+            apiBytes:api[0]?.encodedBodySize,apiDecoded:api[0]?.decodedBodySize,
             status:api[0]?.responseStatus,images:seen.size,fallback:fallback.size,list:api.map(r=>Math.round(r.duration))};
         },utc));
       } catch(error) {
@@ -76,6 +79,6 @@ try {
       }
     }
     console.log(JSON.stringify({base:base.href,width,samples,listP95:p95(samples.flatMap(s=>s.list))}));
-    if(samples.some(s=>!s.first || !s.lcp || !s.list.length || s.status!==200 || s.imageDuration==null || s.assets.length!==5 || s.assets.some(a=>a.status!==200))) process.exitCode=1;
+    if(samples.some(s=>!s.first || !s.lcp || s.list.length!==1 || s.status!==200 || s.imageDuration==null || s.assets.length!==5 || s.assets.some(a=>a.status!==200))) process.exitCode=1;
   }
 } finally { await browser.close(); }

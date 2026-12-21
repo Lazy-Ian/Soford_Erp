@@ -188,6 +188,11 @@ public class WebsiteCatalogEndpointTests(ErpFactory factory) : IClassFixture<Erp
         var published = synced.EnumerateArray().Single(x => x.GetProperty("id").GetString() == "1600123456789");
         Assert.Equal("Outdoor Playground Paver", published.GetProperty("title").GetString());
         Assert.Equal(9m, published.GetProperty("priceMin").GetDecimal());
+        var refreshed = await anonymous.GetFromJsonAsync<JsonElement>("/public/products?view=home");
+        Assert.Contains(refreshed.GetProperty("items").EnumerateArray(), p =>
+            p.GetProperty("id").GetString() == "1600123456789" && p.GetProperty("priceMin").GetDecimal() == 9m);
+        Assert.Equal(refreshed.GetProperty("groups").GetRawText(),
+            (await anonymous.GetFromJsonAsync<JsonElement>("/public/products?view=list&limit=1")).GetProperty("groups").GetRawText());
         Assert.Contains("Updated details", (await anonymous.GetFromJsonAsync<JsonElement>("/public/products/1600123456789")).GetProperty("description").GetString());
 
         await repo.UpdateAsync(created.Id, product => product.Description = "");
@@ -198,6 +203,9 @@ public class WebsiteCatalogEndpointTests(ErpFactory factory) : IClassFixture<Erp
         Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync("/api/website/catalog/unpublish", new { productIds = new[] { created.Id } })).StatusCode);
         var hidden = await factory.CreateClient().GetFromJsonAsync<JsonElement>("/public/products");
         Assert.DoesNotContain(hidden.EnumerateArray(), x => x.GetProperty("id").GetString() == "1600123456789");
+        var hiddenHome = await anonymous.GetFromJsonAsync<JsonElement>("/public/products?view=home");
+        Assert.DoesNotContain(hiddenHome.GetProperty("items").EnumerateArray(), p => p.GetProperty("id").GetString() == "1600123456789");
+        Assert.Equal(hidden.GetArrayLength(), hiddenHome.GetProperty("groups").EnumerateArray().Sum(g=>g.GetProperty("count").GetInt32()));
         Assert.Equal(HttpStatusCode.NotFound, (await factory.CreateClient().GetAsync("/public/products/1600123456789")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync("/api/website/catalog/sync", new { productIds = Array.Empty<Guid>() })).StatusCode);
 

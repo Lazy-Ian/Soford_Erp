@@ -255,10 +255,17 @@ async function fetchView(view, params, signal) {
     query.set("cards","1");
     query.set("lang",document.documentElement.lang);
   }
-  const timeout=AbortSignal.timeout(20000);
-  const response = await fetch(SITE.catalogEndpoint + "?" + query, {
-    credentials:"omit", signal:signal && AbortSignal.any ? AbortSignal.any([signal,timeout]) : timeout
-  });
+  const url = SITE.catalogEndpoint + "?" + query;
+  const first = window.sofordFirstList;
+  delete window.sofordFirstList;
+  let response;
+  if (!signal && first?.url === url) response = await first.response;
+  else {
+    const timeout=AbortSignal.timeout(20000);
+    response = await fetch(url, {
+      credentials:"omit", signal:signal && AbortSignal.any ? AbortSignal.any([signal,timeout]) : timeout
+    });
+  }
   if (!response.ok) throw new Error(String(response.status));
   const data = await response.json();
   if (Array.isArray(data)) return data.map(localProduct);

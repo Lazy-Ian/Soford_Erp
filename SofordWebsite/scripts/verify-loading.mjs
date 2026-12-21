@@ -33,10 +33,15 @@ try {
     const hold=new Promise(resolve=>{resume=resolve;});
     let releaseOld;
     const slowSearch=new Promise(resolve=>{releaseOld=resolve;});
+    const lists=[];
+    let releaseScripts;
+    const scriptsReady=new Promise(resolve=>{releaseScripts=resolve;});
     await page.route("**/*",async route=>{
       const request=route.request(), url=new URL(request.url());
       if(request.method()!=="GET") { blocked++; return route.abort(); }
       if(url.origin===base.origin) {
+        if(fixture && url.pathname.endsWith("/assets/shop.js")) await scriptsReady;
+        if(url.searchParams.get("view")==="list") lists.push(url.searchParams);
         if(url.pathname.endsWith("/public/site")) {
           if(fixture && request.frame().url().includes("slow-profile")) {
             await pending;
@@ -89,11 +94,21 @@ try {
       if(failed && !url.pathname.endsWith("/qa/1.png_200x200.jpg_.webp")) return route.abort();
       return route.fulfill({contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="400" height="250"><rect width="400" height="250"/></svg>'});
     });
-    await page.goto(new URL("products.html?lang=en&cat=gym-tiles",base).href,{waitUntil:"domcontentloaded"});
+    const catalog=new URL("products.html?lang=en&cat=gym-tiles",base);
+    if(fixture){
+      const early=page.waitForRequest(r=>new URL(r.url()).searchParams.get("view")==="list");
+      await page.goto(catalog.href,{waitUntil:"commit"});
+      const params=new URL((await early).url()).searchParams;
+      assert.equal(params.get("lang"),"en");
+      assert.equal(params.get("cat"),"gym-tiles");
+      releaseScripts();
+      await page.waitForLoadState("domcontentloaded");
+    } else await page.goto(catalog.href,{waitUntil:"domcontentloaded"});
     const placeholder=fixture ? await page.locator("[data-grid] .skeleton").first().boundingBox() : null;
     releasePage();
     const card=page.locator("[data-grid] .card").first();
     await card.locator(".image-retry").waitFor();
+    assert.equal(lists.length,1,"initial list request must be reused");
     assert.ok(thumbs>0 && originals>0);
     if(fixture) {
       const box=await card.boundingBox();
@@ -265,6 +280,17 @@ try {
         }
         console.log(engine.name(),width,"24 translated layouts passed");
       }
+      // A saved selection must be included in the only request, even at a clean URL.
+      await page.evaluate(()=>{
+        sessionStorage.setItem("soford.compare",JSON.stringify(["1001"]));
+        localStorage.setItem("soford.lang","ar");
+      });
+      lists.length=0;
+      await page.goto(new URL("products.html",base).href);
+      await card.waitFor();
+      assert.equal(lists.length,1);
+      assert.equal(lists[0].get("lang"),"ar");
+      assert.ok(lists[0].get("ids").split(",").includes("1001"));
     }
     assert.deepEqual(errors,[]);
     assert.equal(blocked,0);
