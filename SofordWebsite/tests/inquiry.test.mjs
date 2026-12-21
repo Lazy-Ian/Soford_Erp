@@ -177,3 +177,59 @@ test("thickness filters and accessible full card titles", () => {
   assert.ok(html.includes(long));
   assert.ok(html.includes("#123"));
 });
+
+test("inquiry counts omit field data and separate pending exits from interruptions",()=>{
+  const ctx=renderingContext(), counts=new Map(), events={};
+  ctx.sessionStorage=counts;
+  counts.getItem=counts.get;
+  counts.setItem=counts.set;
+  ctx.addEventListener=(key,callback)=>events[key]=callback;
+  const metrics=ctx.inquiryMetrics({addEventListener:ctx.addEventListener,querySelectorAll:()=>[1,2]});
+  const target={name:"private",value:"private",closest:()=>null};
+  events.input({target});
+  events.change({target});
+  metrics.attempt();
+  events.pagehide();
+  metrics.failure("network");
+  assert.deepEqual([...counts],["started","contact","attempt","unconfirmed"].map(k=>["soford.metrics.multi."+k,"1"]));
+  ctx.sessionStorage=null;
+  assert.doesNotThrow(()=>{metrics.attempt();metrics.received();});
+});
+
+test("tab summary reads and clears only known counters, with no recovery double count",()=>{
+  const ctx=renderingContext();
+  const store=new Map([["soford.metrics.multi.started","4"],["soford.metrics.multi.received","2"],
+    ["soford.metrics.multi.recovered","1"],["soford.metrics.multi.interrupted","1"],
+    ["soford.metrics.multi.private","secret"],["soford.draft:basket","secret"]]);
+  ctx.sessionStorage={getItem:key=>store.get(key),removeItem:key=>store.delete(key)};
+  const report=ctx.inquirySummary();
+  assert.equal(report.multi.confirmationRate,0.5);
+  assert.equal(report.multi.interruptionRate,0.25);
+  assert.equal(report.other.confirmationRate,null);
+  assert.ok(!JSON.stringify(report).includes("secret"));
+  assert.ok(ctx.clearInquiryMetrics());
+  assert.equal(store.size,2);
+  assert.equal(store.get("soford.draft:basket"),"secret");
+  ctx.sessionStorage=null;
+  assert.equal(ctx.inquirySummary(),null);
+  assert.equal(ctx.clearInquiryMetrics(),false);
+});
+
+test("reset waits for all active forms and repeated exits do not distort rates",()=>{
+  const ctx=renderingContext(), store=new Map(), exits=[];
+  ctx.sessionStorage={getItem:key=>store.get(key),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+  ctx.addEventListener=(event,fn)=>exits.push(fn);
+  const form={addEventListener(){},querySelectorAll:()=>[]};
+  const a=ctx.inquiryMetrics(form), b=ctx.inquiryMetrics(form);
+  a.attempt();
+  b.attempt();
+  a.received();
+  assert.equal(ctx.clearInquiryMetrics(),false);
+  b.failure("network");
+  exits.forEach(fn=>{fn();fn();});
+  const report=ctx.inquirySummary().other;
+  assert.equal(report.confirmationRate,0.5);
+  assert.equal(report.interruptionRate,0.5);
+  assert.ok(ctx.clearInquiryMetrics());
+  assert.equal(store.size,0);
+});

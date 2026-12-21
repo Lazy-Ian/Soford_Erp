@@ -123,7 +123,7 @@ public class WebsiteCatalogEndpointTests(ErpFactory factory) : IClassFixture<Erp
             Title = "hot selling gym rubber tile",
             RemoteStatus = "online",
             RemoteProductId = "1600123456789",
-            Images = ["//sc04.alicdn.com/a.jpg"],
+            Images = ["//sc04.alicdn.com/a.jpg", "//sc04.alicdn.com/b.jpg", "//sc04.alicdn.com/c.jpg"],
             Price = 12.5m,
             MinimumOrderQuantity = 10,
             Description = "<p>Hello</p><script>alert(1)</script>",
@@ -150,6 +150,13 @@ public class WebsiteCatalogEndpointTests(ErpFactory factory) : IClassFixture<Erp
         var page = await anonymous.GetFromJsonAsync<JsonElement>("/public/products?view=list&q=gym%20rubber&limit=1");
         Assert.Single(page.GetProperty("items").EnumerateArray());
         Assert.True(page.GetProperty("total").GetInt32() >= 1);
+        var cards = await anonymous.GetFromJsonAsync<JsonElement>("/public/products?view=list&cards=1&lang=en&cat=gym-tiles&q=gym%20rubber&ids=1600123456789");
+        Assert.Equal(cards.GetProperty("counts").GetProperty("gym-tiles").GetInt32(), cards.GetProperty("total").GetInt32());
+        Assert.Equal(2, cards.GetProperty("extra")[0].GetProperty("images").GetArrayLength());
+        Assert.Equal(2, cards.GetProperty("items")[0].GetProperty("images").GetArrayLength());
+        Assert.Equal(3, page.GetProperty("items")[0].GetProperty("images").GetArrayLength());
+        var original = await anonymous.GetFromJsonAsync<JsonElement>("/public/products?view=product&id=1600123456789");
+        Assert.Equal(3, original.GetProperty("items")[0].GetProperty("images").GetArrayLength());
         var home = await anonymous.GetFromJsonAsync<JsonElement>("/public/products?view=home");
         Assert.NotEmpty(home.GetProperty("groups").EnumerateArray());
         var full = await anonymous.GetFromJsonAsync<JsonElement>("/public/products?view=product&id=1600123456789");

@@ -188,24 +188,30 @@ function fromPrice(items) {
   return `${money(min, currencyOf(first))} / ${unitLabel(first.unit)}`;
 }
 
-function cardHtml(p, previewWidth = 350, priority = false) {
+function cardTag(p) {
   const cat = categoryOf(p.category);
   const bits = [catName(cat)];
   if (typeof block==="function" && block("product",p.id)?.title) bits.unshift(block("product",p.id).title);
-  const thick = rangeLabel(thicknessNumbers(productThickRaw(p)));
-  if (thick) bits.push(thick);
   const color = (spec(p, "Color") || "").split(/[,/]/)[0].trim();
   if (color && color.length <= 18) bits.push(color);
+  return bits.join(" · ");
+}
+
+function cardHtml(p, previewWidth = 350, priority = false, defer = false) {
+  const thickness = rangeLabel(thicknessNumbers(productThickRaw(p)));
   const quoteHref = `index.html?product=${encodeURIComponent(p.id)}#contact`;
   const sampleHref = `index.html?product=${encodeURIComponent(p.id)}&sample=1#contact`;
   return `
     <article class="card" data-id="${escapeHtml(p.id)}">
       <a class="card-open" href="product.html?id=${encodeURIComponent(p.id)}">
-        <div class="card-img"><img width="480" height="480" data-fallback="${escapeHtml(p.images[0])}" src="${escapeHtml(typeof thumbUrl==="function"?thumbUrl(p.images[0],previewWidth):p.images[0])}" alt="" ${priority ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"'} decoding="async" referrerpolicy="no-referrer"></div>
+        <div class="card-img"><img width="480" height="480" data-fallback="${escapeHtml(p.images[0])}" ${defer ? "data-card-src" : "src"}="${escapeHtml(typeof thumbUrl==="function"?thumbUrl(p.images[0],previewWidth):p.images[0])}" alt="" ${priority ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"'} decoding="async" referrerpolicy="no-referrer"></div>
         <div class="card-body">
-          <span class="card-tag">${escapeHtml(bits.join(" · "))}</span>
-          <h3 dir="auto">${escapeHtml(p.title)}</h3>
-          <span class="card-id" dir="ltr">#${escapeHtml(p.id)}</span>
+          <span class="card-tag">${escapeHtml(cardTag(p))}</span>
+          <h3 dir="auto" title="${escapeHtml(p.title)}">${escapeHtml(p.title)}</h3>
+          <div class="card-facts">
+            ${thickness ? `<bdi class="card-thickness">${escapeHtml(thickness)}</bdi>` : ""}
+            <span class="card-id" dir="ltr"><b>SOFORD</b> <span>#${escapeHtml(p.id)}</span></span>
+          </div>
           <div class="card-meta">
             ${SITE.showPrices && priced(p) ? `<span class="price" dir="ltr">${escapeHtml(priceText(p))} <small>/ ${escapeHtml(unitLabel(p.unit))}</small></span>` : ""}
             <span>${escapeHtml(tf("card.moq", "MOQ {n} {unit}", { n: localNumber(p.moq), unit: unitLabel(p.unit) }))}</span>
@@ -243,9 +249,16 @@ function restoreCount() {
   return Math.max(24, Math.min(5000, Number(history.state?.shown) || 24));
 }
 
-async function fetchView(view, params) {
+async function fetchView(view, params, signal) {
   const query = new URLSearchParams({...params, view});
-  const response = await fetch(SITE.catalogEndpoint + "?" + query, {credentials:"omit", signal:AbortSignal.timeout(20000)});
+  if(view==="list") {
+    query.set("cards","1");
+    query.set("lang",document.documentElement.lang);
+  }
+  const timeout=AbortSignal.timeout(20000);
+  const response = await fetch(SITE.catalogEndpoint + "?" + query, {
+    credentials:"omit", signal:signal && AbortSignal.any ? AbortSignal.any([signal,timeout]) : timeout
+  });
   if (!response.ok) throw new Error(String(response.status));
   const data = await response.json();
   if (Array.isArray(data)) return data.map(localProduct);
@@ -465,6 +478,16 @@ async function renderProduct() {
     crumbs.innerHTML = `<a href="index.html">${escapeHtml(t("catalog.home", "Home"))}</a><span aria-hidden="true">/</span><a href="products.html">${escapeHtml(t("nav.products", "Products"))}</a><span aria-hidden="true">/</span><a href="products.html?cat=${encodeURIComponent(p.category)}">${escapeHtml(catName(cat))}</a>`;
   }
   document.title = `${p.title} — Soford`;
+  // Keep the snapshot photo (and its in-flight request) when the gallery takes over.
+  let photo = root.querySelector(".product-placeholder img");
+  if (!photo || photo.getAttribute("src") !== p.images[0]) {
+    photo = new Image();
+    photo.referrerPolicy = "no-referrer";
+    photo.fetchPriority = "high";
+    photo.src = p.images[0];
+    root.querySelector(".product-placeholder .pd-main")?.replaceChildren(photo);
+  }
+  photo.alt = p.title;
   const detailText = tidyDetail(sanitizeDetail(currentDetail ?? await loadDetail(id))).trim();
   const excerpt = p.translatedDescription || detailText.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
   document.querySelector('meta[name="description"]')?.setAttribute("content", excerpt.slice(0, 160) || p.title);
@@ -482,7 +505,6 @@ async function renderProduct() {
       <div class="pd-gallery">
         <div class="pd-main">
           <button class="pd-zoom" type="button" aria-label="${escapeHtml(t("pd.zoom", "Enlarge photo"))}">
-            <img fetchpriority="high" src="${escapeHtml(p.images[0])}" alt="${escapeHtml(p.title)}" referrerpolicy="no-referrer">
           </button>
         </div>
         <div class="pd-thumbs">
@@ -519,6 +541,7 @@ async function renderProduct() {
     </section>
     ${related.length ? `<section class="pd-related"><h2>${escapeHtml(t("pd.related", "More in this line"))}</h2><div class="grid">${related.map(p=>cardHtml(p)).join("")}</div></section>` : ""}
     <section class="pd-inquiry-block" id="inquiry">${inquiryPanel(p)}</section>`;
+  root.querySelector(".pd-zoom").append(photo);
   gallery(root,p);
   productExtras(root,p);
   const relatedSection = root.querySelector(".pd-related");
@@ -530,6 +553,24 @@ async function renderProduct() {
     root.querySelector("#inquiry").scrollIntoView({block:"start"});
   }));
   bindInquiryForm(form, p);
+  // Wait for the form's contact link, not for profile data before painting the gallery.
+  profileReady.then(() => {
+    root.querySelector(".pd-info .eyebrow").textContent = catName(cat);
+    if (crumbs) crumbs.lastElementChild.textContent = catName(cat);
+    const dock = document.querySelector("body[data-page=product] .dock");
+    if (dock) {
+      dock.querySelector(".chat-link")?.remove();
+      const preview = document.querySelector("#inquiry .form-actions a");
+      if (preview) {
+        const link = document.createElement("button");
+        link.type="button";
+        link.className="chat-link";
+        link.textContent="WhatsApp";
+        link.onclick=()=>preview.click();
+        dock.prepend(link);
+      }
+    }
+  });
 }
 
 /* ---------- Header ---------- */
@@ -538,6 +579,7 @@ const toggle = document.querySelector(".menu-toggle");
 const nav = document.querySelector(".nav");
 function setNavigation(open, restoreFocus = false) {
   nav.classList.toggle("open", open);
+  if(open) loadMenuImages();
   toggle.setAttribute("aria-expanded", String(open));
   if (restoreFocus) toggle.focus({preventScroll:true});
 }
@@ -703,21 +745,7 @@ function applyTerms(terms) {
 function applyProfile(profile) {
   if (!profile || typeof profile !== "object") return;
   publicProfile = profile;
-  const hero = document.querySelector(".hero-main");
-  if (hero && safeHttpUrl(profile.heroImage)) hero.src = safeHttpUrl(profile.heroImage);
-  const dock = document.querySelector("body[data-page=product] .dock");
-  if (dock && document.querySelector(".pd")) {
-    dock.querySelector(".chat-link")?.remove();
-    const preview = document.querySelector("#inquiry .form-actions a");
-    if (preview) {
-      const link = document.createElement("button");
-      link.type="button";
-      link.className="chat-link";
-      link.textContent="WhatsApp";
-      link.onclick=()=>preview.click();
-      dock.prepend(link);
-    }
-  }
+  if (document.body.dataset.page === "home") renderBanner();
   if (typeof profile.company === "string") SITE.company = profile.company;
   if (typeof profile.address === "string") SITE.address = profile.address;
   if (typeof profile.alibabaStore === "string") SITE.alibabaStore = profile.alibabaStore;
@@ -773,11 +801,12 @@ function renderHome() {
   heroPicks.forEach((id, i) => {
     const items = inCategory(id);
     const pick = items[i === 0 ? 1 : 0] ?? items[0] ?? (i === 0 ? PRODUCTS[0] : null);
-    if (!pick && i) heroImgs[i].hidden = true;
-    if (heroImgs[i] && pick) {
+    if (!heroImgs[i] || heroImgs[i].hasAttribute("src")) return;
+    if (!pick) heroImgs[i].hidden = true;
+    else {
       const img = heroImgs[i];
       img.dataset.fallback=pick.images[0];
-      img.src=i ? thumbUrl(pick.images[0],350) : safeHttpUrl(publicProfile?.heroImage) || pick.images[0];
+      img.src=i ? thumbUrl(pick.images[0],350) : pick.images[0];
       img.alt = catName(categoryOf(id));
       if (i) {
         img.tabIndex = 0;
@@ -807,19 +836,24 @@ function renderHome() {
   document.querySelector("[data-cats]").innerHTML = CATEGORIES.map((c) => {
     const items = inCategory(c.id);
     if (!items.length) return "";
+    const custom = safeHttpUrl(block("category",c.id)?.image);
+    const preview = custom || thumbUrl(items[0].images[0],500);
     const range = rangeLabel(groupInfo(c.id)?.range ?? items.flatMap(item => thicknessNumbers(productThickRaw(item))));
-    const priceBit = SITE.showPrices && groupPrice(c.id,items)
-      ? tf("catalog.from", "From {price}", { price: groupPrice(c.id, items) })
-      : t("catalog.view", "View range");
+    const price = SITE.showPrices && groupPrice(c.id,items);
+    const n = groupInfo(c.id)?.count ?? items.length;
+    const count = n === 1 ? tf("catalog.count1", "{n} product", { n }) : tf("catalog.models", "{n} models", { n });
+    const action = price ? tf("catalog.from", "From {price}", { price }) : t("catalog.viewModels", "View models");
     return `
-      <a class="cat" data-category="${c.id}" href="products.html?cat=${c.id}">
-        <img src="${escapeHtml(items[0].images[0])}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+      <a class="cat" data-category="${c.id}" href="products.html?cat=${c.id}&amp;lang=${encodeURIComponent(document.documentElement.lang)}">
+        <img src="${escapeHtml(preview)}" data-fallback="${escapeHtml(items[0].images[0])}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+        <span class="count">${escapeHtml(count)}</span>
         <div class="cat-body">
-          <span class="count">${escapeHtml(tf("catalog.models", "{n} models", { n: groupInfo(c.id)?.count ?? items.length }))}</span>
           <h3>${escapeHtml(catName(c))}</h3>
-          ${range ? `<span class="range">${escapeHtml(range)}</span>` : ""}
+          <div class="cat-meta">
+            ${range ? `<bdi class="range">${escapeHtml(range)}</bdi>` : ""}
+            <span class="from">${escapeHtml(action)}</span>
+          </div>
         </div>
-        <span class="from">${escapeHtml(t("catalog.viewModels", "View models"))} · ${escapeHtml(priceBit)}</span>
       </a>`;
   }).join("");
 
@@ -853,11 +887,112 @@ function renderHome() {
   form.querySelector('[type="submit"]').disabled = false;
 }
 
+// Only these counters are available to local diagnostics. Never enumerate draft storage.
+const inquiryEvents=new Set(["started","items","contact","message","attachment","invalid",
+  "left_items","left_contact","left_message","left_attachment","attempt","retry","prepare",
+  "network","limited","rejected","timeout","unconfirmed","received","recovered","interrupted"]);
+
+// A reset partway through a form would drop the denominator while retaining its outcome.
+let activeInquiryCount=0;
+function inquirySummary() {
+  const summary={};
+  try {
+    for(const group of ["multi","other"]) {
+      const counts={};
+      for(const event of inquiryEvents) {
+        const value=Number(sessionStorage.getItem("soford.metrics."+group+"."+event));
+        counts[event]=Number.isSafeInteger(value) && value>0 ? value : 0;
+      }
+      summary[group]={counts,
+        confirmationRate:counts.started ? counts.received/counts.started : null,
+        interruptionRate:counts.started ? counts.interrupted/counts.started : null};
+    }
+    return summary;
+  } catch { return null; }
+}
+
+function clearInquiryMetrics() {
+  if(activeInquiryCount) return false;
+  try {
+    for(const group of ["multi","other"])
+      for(const event of inquiryEvents) sessionStorage.removeItem("soford.metrics."+group+"."+event);
+    return true;
+  } catch { return false; }
+}
+
+// Tab-local counts only. Never persist field values, request identifiers or errors.
+function inquiryMetrics(form) {
+  let group, failed=false, pending=false, stage;
+  const visited=new Set();
+  const dialog=form.closest?.("dialog");
+  function count(event) {
+    if(!inquiryEvents.has(event)) return;
+    try {
+      const key="soford.metrics."+group+"."+event;
+      sessionStorage.setItem(key,String((Number(sessionStorage.getItem(key))||0)+1));
+    } catch { /* Storage may be disabled. */ }
+  }
+  function start() {
+    if(group) return;
+    activeInquiryCount++;
+    group=form.querySelectorAll?.(".basket-row").length>1 ? "multi" : "other";
+    count("started");
+  }
+  function finish(event) {
+    if(!group) return;
+    count(event);
+    activeInquiryCount--;
+    group=null;
+    visited.clear();
+    stage=null;
+    failed=pending=false;
+  }
+  function leave() {
+    if(group && stage && !pending) count("left_"+stage);
+    finish(pending ? "unconfirmed" : "interrupted");
+  }
+  function edit({target}) {
+    start();
+    stage=target.type==="file" ? "attachment" : target.closest(".basket-row") ? "items"
+      : target.name==="message" ? "message" : "contact";
+    if(!visited.has(stage)) count(stage);
+    visited.add(stage);
+  }
+  form.addEventListener("input",edit);
+  form.addEventListener("change",edit);
+  form.addEventListener("invalid",()=>{
+    if(group) count("invalid");
+  },true);
+  addEventListener("pagehide",leave);
+  dialog?.addEventListener("close",()=>{
+    leave();
+    removeEventListener("pagehide",leave);
+  },{once:true});
+  return {
+    attempt() {
+      start();
+      if(failed) count("retry");
+      count("attempt");
+      pending=true;
+    },
+    failure(reason) {
+      if(!pending) return;
+      count(reason);
+      failed=true;
+      pending=false;
+    },
+    received() { finish("received"); },
+    recovered() { start(); finish("recovered"); }
+  };
+}
+
 function bindInquiryForm(form, product) {
   const button = form.querySelector('[type="submit"]');
   const note = form.querySelector(".form-note");
   const label = button.textContent;
   const fields = typeof inquiryFields==="function" ? inquiryFields(form,product) : null;
+  const metrics=inquiryMetrics(form);
+  form.onReceiptRecovered=metrics.recovered;
   const clearDraft = typeof bindDraft === "function" ? bindDraft(form,product) : () => {};
   const dismiss = form.closest?.("dialog")?.querySelector(".dismiss");
   let sending = false;
@@ -866,6 +1001,7 @@ function bindInquiryForm(form, product) {
     e.preventDefault();
     if (sending || !form.reportValidity()) return;
     sending = true;
+    metrics.attempt();
     if (fields) {
       form.inert = true;
       form.closest("dialog")?.querySelectorAll(":scope > .btn").forEach(b=>b.disabled=true);
@@ -874,6 +1010,7 @@ function bindInquiryForm(form, product) {
     button.disabled = true;
     button.textContent = t("form.sending", "Sending…");
     form.setAttribute("aria-busy", "true");
+    note.removeAttribute?.("data-error");
     note.textContent = t("form.sendingNote", "Sending your inquiry…");
     const f = form.elements;
     const body = Object.fromEntries(["name", "company", "email", "country", "product", "quantity", "message", "website"]
@@ -882,20 +1019,25 @@ function bindInquiryForm(form, product) {
     if (selectedBuyer?.value) body.buyerType=selectedBuyer.value;
     body.productId = product && body.product === product.title ? product.id : "";
     body.pageUrl = location.href;
+    let failure="prepare";
     try {
       if (fields) await fields.prepare(body);
+      failure="network";
       const response = await fetch(SITE.inquiryEndpoint, {
         method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body), signal: AbortSignal.timeout(20_000),
       });
       if (!response.ok) {
+        failure=response.status===429 ? "limited" : "rejected";
         const problem = await response.json().catch(() => ({}));
         throw new Error(response.status === 429
           ? t("form.rate", "Too many inquiries. Please try again later, or contact us by email.")
           : problem.detail || problem.title || t("form.fail", "Unable to send. Please try again, or contact us by email."));
       }
+      failure="unconfirmed";
       const result = await response.json();
       if (result.received !== true) throw new Error(t("form.unconfirmed", "Unable to confirm delivery. Please contact us by email."));
+      metrics.received();
       const sent = t("form.sent", "Thank you! Your inquiry has been received. Our team will contact you by email.");
       const emailLine = tf("form.sentEmail", "We will reply to {email}.", { email: body.email });
       fields?.clear();
@@ -915,6 +1057,8 @@ function bindInquiryForm(form, product) {
       }
       note.textContent = sent;
     } catch (error) {
+      metrics.failure(error.name==="TimeoutError" ? "timeout" : failure);
+      if (error.message) note.setAttribute?.("data-error","true");
       note.textContent = error.name === "TimeoutError"
         ? t("form.timeout", "Delivery could not be confirmed. Please contact us by email before sending again.")
         : error instanceof TypeError ? t("form.network", "Unable to connect. Please check your connection or contact us by email.") : error.message;
@@ -1010,21 +1154,45 @@ function renderCatalog() {
   };
   grid.parentElement.prepend(categories);
   const facets = ["material","color","use","size","min","basis","moq","price"];
-  const panel = filterControls(() => {
+  function resetFilters() {
     Object.assign(state, {cat:"all", thick:"all", q:"", sort:"featured"});
     search.value = "";
     sort.value = state.sort;
     panel.querySelectorAll("[data-facet]").forEach(input => { state[input.dataset.facet] = input.value = ""; });
     render();
-  });
+  }
+  const panel = filterControls(resetFilters);
+  const done = panel.querySelector(".filter-done");
+  const resetAll = document.createElement("button");
+  resetAll.className = "reset-filters";
+  resetAll.textContent = label("clear");
+  resetAll.hidden = true;
+  chips.after(resetAll);
+  resetAll.onclick = () => {
+    resetFilters();
+    sort.focus({preventScroll:true});
+  };
   suggest(search);
   const layout = document.createElement("button");
   layout.className = "chip";
   sort.before(layout);
+  let renderedWidth=0;
+  const upgradeImages=()=>{
+    const width=catalogImageWidth();
+    if(!renderedWidth || width<=renderedWidth) return;
+    renderedWidth=width;
+    for(const img of grid.querySelectorAll(".card-img > img:first-child:not([data-failed]):not([data-small-retry])")) {
+      const url=thumbUrl(img.dataset.fallback,width);
+      if(img.dataset.cardSrc) img.dataset.cardSrc=url;
+      else if(img.src!==img.dataset.fallback && img.src!==url) img.src=url;
+    }
+  };
+  addEventListener("resize",upgradeImages);
   const mode = list => {
     grid.classList.toggle("rows",list);
     layout.textContent = label(list?"grid":"list");
     save("list",list);
+    upgradeImages();
   };
   mode(saved("list",false));
   layout.onclick = () => mode(!grid.classList.contains("rows"));
@@ -1032,9 +1200,28 @@ function renderCatalog() {
   const progress = document.createElement("p");
   more.before(progress);
   progress.className = "progress";
+  let pending;
   let timer;
+  const imageObserver = typeof IntersectionObserver==="function" ? new IntersectionObserver(entries=>{
+    for(const entry of entries) {
+      const img=entry.target;
+      if(!entry.isIntersecting || !img.isConnected || !img.dataset.cardSrc) continue;
+      imageObserver.unobserve(img);
+      img.src=img.dataset.cardSrc;
+      delete img.dataset.cardSrc;
+    }
+  },{rootMargin:lightCatalog() ? "200px 0px" : "480px 0px"}) : null;
+  function markUpdating() {
+    grid.setAttribute("aria-busy","true");
+    moreBtn.disabled = true;
+    done.disabled = true;
+    done.textContent = label("updating");
+    count.textContent = done.textContent;
+  }
   function delayedRender() {
     clearTimeout(timer);
+    pending?.abort();
+    markUpdating();
     request++; timer = setTimeout(render, 220);
   }
   panel.querySelectorAll("[data-facet]").forEach(input => {
@@ -1044,8 +1231,11 @@ function renderCatalog() {
     input.oninput = () => { state[key] = input.value.trim(); delayedRender(); };
   });
   let request = 0;
+  let cardEntrance;
   async function render(append = false, initial = false, start = 0) {
     clearTimeout(timer);
+    pending?.abort();
+    pending=new AbortController();
     const version = ++request;
     const offset = append ? state.shown : initial ? pageOffset(params) : start;
     const limit = initial ? state.shown : PAGE;
@@ -1058,7 +1248,9 @@ function renderCatalog() {
       group.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.cat === state.cat));
     if (categories.clientWidth) {
       const activeButton = categories.querySelector('[aria-pressed="true"]');
-      categories.scrollLeft += activeButton.getBoundingClientRect().left - categories.getBoundingClientRect().left;
+      const button = activeButton.getBoundingClientRect(), strip = categories.getBoundingClientRect();
+      if (button.left < strip.left || button.right > strip.right)
+        categories.scrollLeft += button.left - strip.left - (strip.width-button.width)/2;
     }
     thickList.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.thick === state.thick));
     const url = new URL(location.href);
@@ -1080,17 +1272,14 @@ function renderCatalog() {
       active.push(`<button class="chip chip-x" data-clear="${key}">${escapeHtml(title)} ×</button>`);
     }
     chips.innerHTML = active.join("");
+    resetAll.hidden = !active.length && state.sort === "featured";
     const trigger = document.querySelector(".filter-open");
     trigger.textContent = label("filter") + (active.length ? " ("+active.length+")" : "");
-    moreBtn.disabled = true;
-    grid.setAttribute("aria-busy","true");
-    const done = document.querySelector(".filter-done");
-    done.disabled = true;
-    done.textContent = "…";
+    markUpdating();
     try {
       let rows, total;
       if (summary) {
-        const result = initial && (!state.basis || params.get("basis")===state.basis) ? summary : await fetchView("list", {...state,offset,limit});
+        const result = initial && (!state.basis || params.get("basis")===state.basis) ? summary : await fetchView("list", {...state,offset,limit},pending.signal);
         if (version !== request) return;
         rows = result.items;
         total = result.total;
@@ -1105,17 +1294,30 @@ function renderCatalog() {
         total = items.length;
       }
       if (!rows.length && offset && !append) return render();
+      if (!append) cardEntrance?.disconnect();
       state.shown = offset + rows.length;
-      if (!append) grid.replaceChildren();
-      const imageWidth = catalogImageWidth();
+      if (!append) { imageObserver?.disconnect(); grid.replaceChildren(); }
+      if(!append) renderedWidth=catalogImageWidth();
+      const imageWidth=renderedWidth;
       const prioritize = initial && !history.state?.y;
-      grid.insertAdjacentHTML("beforeend",rows.map((p,i)=>cardHtml(p,imageWidth,prioritize && i<2)).join(""));
+      grid.insertAdjacentHTML("beforeend",rows.map((p,i)=>{
+        const priority=prioritize && i<2;
+        return cardHtml(p,imageWidth,priority,!!imageObserver && !priority);
+      }).join(""));
+      if (prioritize) cardEntrance = observeEntrance(grid.children);
+      if(imageObserver) {
+        for(let i=grid.children.length-rows.length;i<grid.children.length;i++) {
+          const img=grid.children[i].querySelector("[data-card-src]");
+          if(img) imageObserver.observe(img);
+        }
+      }
       if (!total) {
         grid.innerHTML = `<div class="empty">${tf("catalog.empty","No matches",{q:escapeHtml(state.q || heading.textContent)})}<p><button class="btn btn-line">${label("clear")}</button></p></div>`;
-        grid.querySelector("button").onclick = () => panel.querySelector(".btn-line").click();
+        grid.querySelector("button").onclick = resetAll.onclick;
       }
       count.textContent = tf(total === 1 ? "catalog.count1" : "catalog.count","{n} products",{n:total.toLocaleString(document.documentElement.lang)});
-      done.textContent = count.textContent;
+      done.textContent = label("results")+" · "+total.toLocaleString(document.documentElement.lang);
+      done.onclick = () => done.closest("dialog")?.close();
       progress.textContent = total ? state.shown+" / "+total : "";
       more.hidden = total <= state.shown;
       const first = Number(url.searchParams.get("offset"))||0;
@@ -1139,11 +1341,11 @@ function renderCatalog() {
       if (initial && history.state.y) window.scrollTo({top:history.state.y,behavior:"instant"});
     } catch {
       if (version !== request) return;
-      done.textContent = label("close");
+      done.textContent = label("retry");
       progress.innerHTML = '<button class="btn btn-line">'+label("retry")+'</button>';
-      progress.firstChild.onclick = () => render(append,false,start);
+      done.onclick = progress.firstChild.onclick = () => render(append,false,start);
       count.textContent = t("catalog.unavailable","Unavailable");
-      if (!append) grid.replaceChildren();
+      if (!append) { imageObserver?.disconnect(); grid.replaceChildren(); }
       more.hidden = true;
     } finally {
       if (version === request) {
@@ -1168,7 +1370,9 @@ function renderCatalog() {
     if (key === "q") search.value = "";
     if (key === "basis") for (const k of ["price","min","moq"]) state[k] = panel.querySelector('[data-facet="'+k+'"]').value = "";
     if (facets.includes(key)) panel.querySelector('[data-facet="'+key+'"]').value = "";
+    const index = [...chips.children].indexOf(e.target.closest("[data-clear]"));
     render();
+    (chips.children[index] || chips.lastElementChild || sort).focus({preventScroll:true});
   };
   search.oninput = () => { state.q = search.value.trim(); delayedRender(); };
   search.onchange = () => { if (state.q) save("queries",[state.q,...saved("queries",[]).filter(q=>q!==state.q)].slice(0,6)); };
@@ -1176,6 +1380,40 @@ function renderCatalog() {
   moreBtn.onclick = () => render(true);
   addEventListener("pagehide", () => history.replaceState({...history.state,y:scrollY},""));
   render(false,true);
+
+  // A late site profile may customize labels. Keep loaded images, filter state and focus.
+  if (!publicProfile) profileReady.then(()=>{
+    if(!publicProfile) return;
+    const cat=categoryOf(state.cat);
+    if(cat) {
+      heading.textContent=catName(cat);
+      sub.textContent=catBlurb(cat);
+      document.title=heading.textContent+" — Soford";
+      document.querySelector('meta[name="description"]').content=sub.textContent || heading.textContent;
+      const chip=chips.querySelector('[data-clear="cat"]');
+      if(chip) chip.textContent=catName(cat)+" ×";
+    }
+    for(const group of [list,categories]) group.querySelectorAll("[data-cat]").forEach(btn=>{
+      const category=categoryOf(btn.dataset.cat);
+      if(category) btn.firstChild.textContent=catName(category);
+    });
+    document.querySelectorAll(".card[data-id] .card-tag").forEach(tag=>{
+      const item=byId.get(tag.closest(".card").dataset.id);
+      if(item) tag.textContent=cardTag(item);
+    });
+    document.querySelectorAll(".mega-line").forEach(link=>{
+      const category=categoryOf(new URL(link.href).searchParams.get("cat"));
+      if(category) link.querySelector("b").textContent=catName(category);
+    });
+    metadata();
+  });
+}
+
+function loadMenuImages() {
+  document.querySelectorAll("[data-menu-src]").forEach(img=>{
+    img.src=img.dataset.menuSrc;
+    delete img.dataset.menuSrc;
+  });
 }
 
 function renderMega() {
@@ -1185,12 +1423,49 @@ function renderMega() {
       if (!items.length) return "";
       const price = SITE.showPrices && groupPrice(c.id,items) ? tf("catalog.from", "From {price}", { price: groupPrice(c.id, items) }) : "";
       return `<a class="mega-line" href="products.html?cat=${c.id}">
-        <img data-fallback="${escapeHtml(items[0].images[0])}" src="${escapeHtml(thumbUrl(items[0].images[0],100))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+        <img data-fallback="${escapeHtml(items[0].images[0])}" data-menu-src="${escapeHtml(thumbUrl(items[0].images[0],100))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
         <span><b>${escapeHtml(catName(c))}</b><small>${escapeHtml(tf("catalog.models", "{n} models", { n: groupInfo(c.id)?.count ?? items.length }))}${price ? ` · ${escapeHtml(price)}` : ""}</small></span>
       </a>`;
     }).join("");
     mega.innerHTML = `<div class="mega-lines">${lines}</div><a class="mega-all" href="products.html">${escapeHtml(t("catalog.all", "All products"))}</a>`;
+    const trigger=mega.closest(".nav-products");
+    trigger.addEventListener("pointerenter",loadMenuImages,{once:true});
+    trigger.addEventListener("focusin",loadMenuImages,{once:true});
+    if(nav.classList.contains("open") || trigger.matches(":hover,:focus-within")) loadMenuImages();
   });
+}
+
+// The first observation establishes visibility without a synchronous layout read.
+// Leave content visible even if the observer is delayed or unavailable.
+function observeEntrance(nodes) {
+  if (!nodes.length || typeof IntersectionObserver !== "function" || lightCatalog()) return;
+  const motion = matchMedia("(prefers-reduced-motion: no-preference)");
+  if (!motion.matches) return;
+  const below = new WeakSet();
+  const observer = new IntersectionObserver(entries=>{
+    for (const entry of entries) {
+      const el = entry.target;
+      if (!entry.isIntersecting && entry.boundingClientRect.top >= innerHeight) {
+        below.add(el);
+        continue;
+      }
+      observer.unobserve(el);
+      if (motion.matches && entry.isIntersecting && below.has(el) &&
+          entry.boundingClientRect.top > innerHeight / 2 && !el.matches(":focus-within, :target")) {
+        const clear = event => {
+          if (event.target !== el || event.animationName !== "section-in") return;
+          el.classList.remove("entered");
+          el.removeEventListener("animationend",clear);
+          el.removeEventListener("animationcancel",clear);
+        };
+        el.addEventListener("animationend",clear);
+        el.addEventListener("animationcancel",clear);
+        el.classList.add("entered");
+      }
+    }
+  });
+  for (const node of nodes) observer.observe(node);
+  return observer;
 }
 
 async function boot() {
@@ -1200,24 +1475,41 @@ async function boot() {
     else fonts.addEventListener("load", () => { fonts.media = "all"; }, {once:true});
   }
   siteControls();
-  const loading = `<p class="empty skeleton" role="status">${escapeHtml(t("catalog.loading", "Loading products…"))}</p>`;
-  for (const sel of ["[data-featured]", "[data-grid]", "[data-product-root]"]) {
-    const el = document.querySelector(sel);
-    if (el) {
-      el.innerHTML = loading;
-      if (el.hasAttribute("data-grid")) {
-        const params = new URLSearchParams(location.search);
-        if (["cat","q","thick","material","color","use","size","min","basis","moq","price"].some(key=>params.get(key)))
-          el.querySelector(".skeleton").classList.add("filtered");
-      }
-    }
+  const skeleton = document.querySelector("[data-grid] .skeleton");
+  if (skeleton) {
+    const params = new URLSearchParams(location.search);
+    if (["cat","q","thick","material","color","use","size","min","basis","moq","price"].some(key=>params.get(key)))
+      skeleton.classList.add("filtered");
   }
   try {
     await loadCatalog();
   } catch {
     catalogError = t("catalog.unavailable", "Products are temporarily unavailable. Please try again, or contact us by email.");
   }
-  await profileReady;
+  if (document.body.dataset.page === "home") {
+    // A slow profile must not leave the main photo blank. Reuse a featured thumbnail
+    // as a temporary preview without taking over the configured banner's img.
+    const area = document.querySelector(".hero-visual");
+    const tiles = inCategory("gym-tiles");
+    const sample = tiles[1] || tiles[0] || PRODUCTS[0];
+    const preview = setTimeout(() => {
+      if (!sample || publicProfile) return;
+      const img = new Image();
+      img.alt = "";
+      img.className = "hero-preview";
+      img.referrerPolicy = "no-referrer";
+      img.src = thumbUrl(sample.images[0],350);
+      area.append(img);
+    }, 350);
+    await profileReady;
+    clearTimeout(preview);
+    const temporary = area.querySelector(".hero-preview");
+    if (temporary) {
+      const main = area.querySelector(".hero-main");
+      for (const event of ["load","error"])
+        main.addEventListener(event,()=>temporary.remove(),{once:true});
+    }
+  }
   renderMega();
   if (document.body.dataset.page === "home") { renderHome(); await operations(); }
   if (document.body.dataset.page === "catalog") renderCatalog();
@@ -1238,6 +1530,8 @@ async function boot() {
     history.replaceState({...history.state,languageChange:false},"");
   } else if (document.body.dataset.page === "home" && location.hash)
     document.getElementById(location.hash.slice(1))?.scrollIntoView({behavior:"instant"});
+
+  observeEntrance(document.querySelectorAll("main > .section, .pd-detail, .pd-related, .pd-inquiry-block, .recent"));
 
 }
 

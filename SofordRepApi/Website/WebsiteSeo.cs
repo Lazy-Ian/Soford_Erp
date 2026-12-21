@@ -70,7 +70,9 @@ public static class WebsiteSeo
                 <script type="application/ld+json">{schema}</script>
                 """;
             html = html.Replace("<html lang=\"en\">",$"<html lang=\"{lang}\" dir=\"{(lang=="ar"?"rtl":"ltr")}\">")
-                .Replace("data-product-root></div>",$"data-product-root><h1>{Encode(title)}</h1><p>{Encode(description)}</p></div>");
+                .Replace("<!--product-photo-->", image.Length == 0 ? "" :
+                    $"<img fetchpriority=\"high\" referrerpolicy=\"no-referrer\" src=\"{Encode(image)}\" alt=\"{Encode(title)}\">")
+                .Replace("<!--product-copy-->", $"<h1>{Encode(title)}</h1><p>{Encode(description)}</p>");
             var first = html.IndexOf("<title>",StringComparison.Ordinal);
             var end = html.IndexOf('>',html.IndexOf("<meta name=\"description\"",StringComparison.Ordinal))+1;
             return Results.Content(html[..first]+head+html[end..],"text/html");

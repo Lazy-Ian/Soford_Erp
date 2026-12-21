@@ -58,7 +58,10 @@ public static class WebsiteBrowse
             if (decimal.TryParse(m.Value, CultureInfo.InvariantCulture, out var n) && n is > 0 and <= 80) yield return n;
     }
 
-    public static IEnumerable<WebsiteProduct> Filter(IReadOnlyList<WebsiteProduct> items, IQueryCollection query)
+    public static IEnumerable<WebsiteProduct> Filter(IReadOnlyList<WebsiteProduct> items, IQueryCollection query) =>
+        Sort(Match(items, query, includeCategory: true), query["sort"].ToString());
+
+    private static IEnumerable<WebsiteProduct> Match(IReadOnlyList<WebsiteProduct> items, IQueryCollection query, bool includeCategory)
     {
         var category = query["cat"].ToString();
         var thick = query["thick"].ToString();
@@ -71,8 +74,8 @@ public static class WebsiteBrowse
         var basis = query["basis"].ToString();
         if ((hasMoq || hasPrice || hasMin) && basis.Length == 0)
             basis = items.GroupBy(p => p.Currency + "/" + p.Unit).MaxBy(g => g.Count())?.Key ?? "";
-        var hasCategory = WebsiteCatalogProjection.ValidCategory(category);
-        var filtered = items.Where(p =>
+        var hasCategory = includeCategory && WebsiteCatalogProjection.ValidCategory(category);
+        return items.Where(p =>
         {
             if (basis.Length > 0 && basis != p.Currency + "/" + p.Unit) return false;
             if ((hasMin || hasPrice) && (p.PriceMin <= 0 || hasMin && p.PriceMin < min)) return false;
@@ -84,14 +87,16 @@ public static class WebsiteBrowse
             var haystack = Normalize(string.Join(" ", new[] { p.Title }.Concat(p.Translations.Where(t=>t.Field=="Title").Select(t=>t.Value)).Concat(p.Keywords).Concat(p.Specs.Select(x => x[1]))));
             return terms.All(term => MatchesTerm(haystack, term));
         });
-        return query["sort"].ToString() switch
+    }
+
+    private static IEnumerable<WebsiteProduct> Sort(IEnumerable<WebsiteProduct> filtered, string sort) =>
+        sort switch
         {
             "price-asc" => filtered.OrderBy(p => p.Currency).ThenBy(p => p.Unit).ThenBy(p => p.PriceMin),
             "price-desc" => filtered.OrderBy(p => p.Currency).ThenBy(p => p.Unit).ThenByDescending(p => p.PriceMin),
             "moq" => filtered.OrderBy(p => p.Unit).ThenBy(p => p.Moq),
             _ => filtered
         };
-    }
 
     public static async Task<object> ViewAsync(WebsiteCatalog catalog, IQueryCollection query)
     {
@@ -126,14 +131,29 @@ public static class WebsiteBrowse
         Dictionary<string,int>? counts = null;
         if (view == "list")
         {
-            var matches = Filter(all, query).ToArray();
-            total = matches.Length;
-            var other = new QueryCollection(query.Where(k => k.Key != "cat" && k.Key != "sort").ToDictionary());
-            var counted = WebsiteCatalogProjection.ValidCategory(query["cat"].ToString()) ? Filter(all, other) : matches;
+            // Count facets and page the same filtered sequence without matching the search twice.
+            var category = query["cat"].ToString();
+            var scoped = WebsiteCatalogProjection.ValidCategory(category);
+            var counted = Match(all, query, includeCategory: false).ToArray();
             counts = counted.GroupBy(p => p.Category).ToDictionary(g => g.Key, g => g.Count());
+            var matches = scoped ? counted.Where(p => p.Category == category) : counted;
+            total = scoped ? counts.GetValueOrDefault(category) : counted.Length;
             var offset = int.TryParse(query["offset"], out var start) ? Math.Max(0, start) : 0;
             var limit = int.TryParse(query["limit"], out var size) ? Math.Clamp(size, 1, 5000) : 24;
-            items = matches.Skip(offset).Take(limit).ToArray();
+            items = Sort(matches, query["sort"].ToString()).Skip(offset).Take(limit).ToArray();
+            if (query["cards"] == "1")
+            {
+                // Card and hover images only. Preserve option references and the complete detail view.
+                var lang = query["lang"].ToString();
+                WebsiteProduct Card(WebsiteProduct p) => p with
+                {
+                    Images = p.Images.Take(Math.Max(2, p.Options.Select(o => o.Image).DefaultIfEmpty().Max())).ToArray(),
+                    Keywords = [],
+                    Translations = p.Translations.Where(t => t.Lang == lang && t.Field != "Description").ToArray()
+                };
+                items = items.Select(Card).ToArray();
+                extra = extra.Select(Card).ToArray();
+            }
         }
         else if (view == "product")
         {

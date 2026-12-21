@@ -11,7 +11,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600;700&display=optional" rel="stylesheet" media="print" data-fonts>
-  <link rel="stylesheet" href="assets/site.css?v=20261218-66">
+  <link rel="stylesheet" href="assets/site.css?v=20261221-87">
+  <script defer src="assets/i18n-extra.js?v=20261215-38"></script>
+  <script defer src="assets/i18n.js?v=20261215-38"></script>
+  <script defer src="assets/shop.js?v=20261221-87"></script>
+  <script defer src="assets/site.js?v=20261221-87"></script>
 </head>
 <body data-page="catalog">
 
@@ -80,7 +84,15 @@
           <option value="moq" data-i18n="catalog.moq">Lowest MOQ</option>
         </select>
       </div>
-      <div class="grid" data-grid></div>
+      <div class="grid" data-grid>
+        <span class="loading-status" role="status" data-i18n="catalog.loading">Loading products…</span>
+        <div class="skeleton" aria-hidden="true"></div>
+        <div class="skeleton" aria-hidden="true"></div>
+        <div class="skeleton" aria-hidden="true"></div>
+        <div class="skeleton" aria-hidden="true"></div>
+        <div class="skeleton" aria-hidden="true"></div>
+        <div class="skeleton" aria-hidden="true"></div>
+      </div>
       <div class="load-more" data-more hidden><button class="btn btn-dark" type="button" data-i18n="catalog.loadMore">Load more</button></div>
     </section>
   </div>
@@ -113,9 +125,6 @@
   <a class="btn btn-primary" href="index.html#contact" data-i18n="nav.quote">Get a quote</a>
 </nav>
 
-<script src="assets/i18n-extra.js?v=20261215-38"></script>
-<script src="assets/i18n.js?v=20261215-38"></script>
-<script src="assets/shop.js?v=20261218-66"></script>
-<script src="assets/site.js?v=20261218-66"></script>
+
 </body>
 </html>

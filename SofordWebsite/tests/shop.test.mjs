@@ -90,7 +90,7 @@ test("high density cards respect data saver and preserve unrelated image URLs", 
   assert.equal(ctx.thumbUrl("https://example.test/photo.jpg",500),"https://example.test/photo.jpg");
 });
 
-test("only narrow low-density two-column cards use economy thumbnails",()=>{
+test("two-column thumbnails account for width, density, layout and data saver",()=>{
   const ctx = setup();
   ctx.innerWidth = 390;
   ctx.devicePixelRatio = 1;
@@ -100,7 +100,7 @@ test("only narrow low-density two-column cards use economy thumbnails",()=>{
   ctx.devicePixelRatio = 2;
   assert.equal(ctx.catalogImageWidth(),350);
   ctx.devicePixelRatio = 1;
-  for (const width of [320,401,1440]) {
+  for (const width of [320,445,1440]) {
     ctx.innerWidth = width;
     assert.equal(ctx.catalogImageWidth(),350);
   }
@@ -154,4 +154,19 @@ test("optional international phone numbers match server limits", () => {
     assert.equal(ctx.validPhone(value),true,value);
   for (const value of ["+0123456789","+1234567890123456","+1------","+123456","123456789","+1(23)4567"])
     assert.equal(ctx.validPhone(value),false,value);
+});
+
+test("high density phone cards avoid oversizing images and preserve list quality",()=>{
+  const ctx=setup();
+  ctx.innerWidth=390;
+  ctx.devicePixelRatio=2;
+  assert.equal(ctx.catalogImageWidth(),350);
+  ctx.save("list",true);
+  assert.equal(ctx.catalogImageWidth(),500);
+  ctx.save("list",false);
+  ctx.devicePixelRatio=3;
+  assert.equal(ctx.catalogImageWidth(),500);
+  ctx.innerWidth=430;
+  ctx.devicePixelRatio=1;
+  assert.equal(ctx.catalogImageWidth(),200);
 });

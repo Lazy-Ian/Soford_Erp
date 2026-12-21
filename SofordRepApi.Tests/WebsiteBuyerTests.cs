@@ -155,6 +155,8 @@ public class WebsiteBuyerTests
         Assert.Contains("地垫",html);
         Assert.DoesNotContain("private",html);
         Assert.Contains("application/ld+json",html);
+        Assert.Contains($"<img fetchpriority=\"high\" referrerpolicy=\"no-referrer\" src=\"{item.Images[0]}\"",html);
+        Assert.Contains("<h1>地垫</h1>",html);
         Assert.Contains(row.Id.ToString(),await client.GetStringAsync("/public/products/_sitemap.xml"));
         Assert.Contains("products.html?cat=",await client.GetStringAsync("/public/products/_sitemap.xml"));
         await repo.SyncWebsiteAsync([row.Id],true,"Test");

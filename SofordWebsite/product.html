@@ -11,7 +11,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600;700&display=optional" rel="stylesheet" media="print" data-fonts>
-  <link rel="stylesheet" href="assets/site.css?v=20261218-66">
+  <link rel="stylesheet" href="assets/site.css?v=20261221-87">
+  <script defer src="assets/i18n-extra.js?v=20261215-38"></script>
+  <script defer src="assets/i18n.js?v=20261215-38"></script>
+  <script defer src="assets/shop.js?v=20261221-87"></script>
+  <script defer src="assets/site.js?v=20261221-87"></script>
 </head>
 <body data-page="product">
 
@@ -47,7 +51,21 @@
       </p>
     </div>
   </div>
-  <div class="wrap product-page" data-product-root></div>
+  <div class="wrap product-page" data-product-root>
+    <div class="product-placeholder">
+      <div class="pd">
+        <div class="pd-gallery">
+          <div class="pd-main"><!--product-photo--></div>
+          <div class="thumb-placeholder" aria-hidden="true"></div>
+        </div>
+        <div class="pd-info">
+          <!--product-copy-->
+          <span role="status" data-i18n="catalog.loading">Loading products…</span>
+          <div class="spec-placeholder" aria-hidden="true"></div>
+        </div>
+      </div>
+    </div>
+  </div>
 </main>
 
 <footer class="site-footer fleck">
@@ -77,9 +95,5 @@
   <a class="btn btn-primary" href="#inquiry" data-i18n="nav.quote">Get a quote</a>
 </nav>
 
-<script src="assets/i18n-extra.js?v=20261215-38"></script>
-<script src="assets/i18n.js?v=20261215-38"></script>
-<script src="assets/shop.js?v=20261218-66"></script>
-<script src="assets/site.js?v=20261218-66"></script>
 </body>
 </html>

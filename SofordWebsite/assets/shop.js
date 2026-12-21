@@ -63,6 +63,8 @@ const shopLabels = {
   clear: ["Reset","重置","Restablecer","Limpar","Réinitialiser","Zurücksetzen","Сбросить","إعادة ضبط"],
   compare: ["Compare","对比","Comparar","Comparar","Comparer","Vergleichen","Сравнить","مقارنة"],
   recent: ["Recently viewed","最近浏览","Vistos recientemente","Vistos recentemente","Vus récemment","Zuletzt angesehen","Недавно просмотренные","شوهدت مؤخرًا"],
+  contactJump:["Contact details","填写联系方式","Datos de contacto","Dados de contato","Coordonnées","Kontaktdaten","Контакты","بيانات الاتصال"],
+  retryImage:["Retry photo","重新加载图片","Recargar foto","Recarregar foto","Recharger la photo","Foto neu laden","Загрузить фото","إعادة تحميل الصورة"],
   retry: ["Try again","重试","Reintentar","Tentar novamente","Réessayer","Erneut versuchen","Повторить","إعادة المحاولة"],
   close: ["Close","关闭","Cerrar","Fechar","Fermer","Schließen","Закрыть","إغلاق"],
   top: ["Back to top","返回顶部","Volver arriba","Voltar ao topo","Haut de page","Nach oben","Наверх","أعلى الصفحة"],
@@ -73,6 +75,14 @@ const shopLabels = {
   max: ["Maximum","上限","Máximo","Máximo","Maximum","Maximal","Максимум","الحد الأقصى"],
   next: ["Next","下一张","Siguiente","Próxima","Suivante","Weiter","Далее","التالي"],
   prev: ["Previous","上一张","Anterior","Anterior","Précédente","Zurück","Назад","السابق"],
+  results: ["Show results","查看结果","Ver resultados","Ver resultados","Voir les résultats","Ergebnisse anzeigen","Показать результаты","عرض النتائج"],
+  updating: ["Updating…","更新中…","Actualizando…","Atualizando…","Mise à jour…","Aktualisieren…","Обновление…","جارٍ التحديث…"],
+  undoRemove:["Undo removal","撤销移除","Deshacer eliminación","Desfazer remoção","Annuler le retrait","Entfernen rückgängig","Отменить удаление","تراجع عن الإزالة"],
+  emptyBasket:["Your quote list is empty.","询价清单为空。","Tu lista está vacía.","Sua lista está vazia.","Votre liste est vide.","Ihre Liste ist leer.","Список пуст.","قائمة عروض الأسعار فارغة."],
+  openChat:["Open WhatsApp","打开 WhatsApp","Abrir WhatsApp","Abrir WhatsApp","Ouvrir WhatsApp","WhatsApp öffnen","Открыть WhatsApp","فتح WhatsApp"],
+  copyText:["Copy message","复制消息","Copiar mensaje","Copiar mensagem","Copier le message","Text kopieren","Копировать текст","نسخ الرسالة"],
+  copied:["Copied","已复制","Copiado","Copiado","Copié","Kopiert","Скопировано","تم النسخ"],
+  manualCopy:["Select and copy the text","请手动复制选中的内容","Selecciona y copia el texto","Selecione e copie o texto","Sélectionnez et copiez le texte","Text auswählen und kopieren","Выделите и скопируйте текст","حدد النص وانسخه"],
 };
 function label(key) {
   return shopLabels[key][SOFORD_LANGS.findIndex(l => l.id === document.documentElement.lang)] || shopLabels[key][0];
@@ -117,7 +127,9 @@ function modal(content, title, kind = "") {
   };
   box.addEventListener("close", () => {
     box.remove();
-    if (previous?.isConnected && !document.querySelector("dialog[open]")) previous.focus({preventScroll:true});
+    // The native close event is queued. Don't steal focus from a newer action.
+    if (previous?.isConnected && document.activeElement === document.body && !document.querySelector("dialog[open]"))
+      previous.focus({preventScroll:true});
   });
   box.showModal();
   return box;
@@ -129,7 +141,7 @@ function mobileActions(bar) {
   const catalog=document.body.dataset.page==="catalog";
   const mobile=matchMedia(catalog ? "(max-width:1024px)" : "(max-width:820px)");
   const targets=[
-    ".card-tools",".card-actions",".pick",".form-actions",".pd-actions",".progress",
+    ".image-retry",".card-tools",".card-actions",".pick",".form-actions",".pd-actions",".progress",
     "[data-more] button",".site-footer a",".toolbar button",".filter-open",
     ".area-tool button",".pd-thumbs",".segments",".form input",".form select",".form textarea",
     ".form button",".hero-actions",".faq summary",".inline-compare"
@@ -198,12 +210,33 @@ function siteControls() {
   const top = document.createElement("button");
   top.className = "to-top";
   top.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 12l8-8 8 8M12 4v16"/></svg>';
+  let focusFrame;
   const viewport = () => {
-    document.documentElement.style.setProperty("--available", (window.visualViewport?.height || innerHeight)+"px");
+    const vv=window.visualViewport;
+    const height=vv?.height || innerHeight, top=vv?.offsetTop || 0;
+    const style=document.documentElement.style;
+    style.setProperty("--available",height+"px");
+    style.setProperty("--visible-top",top+"px");
+    style.setProperty("--keyboard-gap",Math.max(0,innerHeight-top-height)+"px");
     document.body.classList.toggle("typing", matchMedia("(pointer:coarse), (max-width:820px)").matches &&
       !!document.activeElement?.matches("input:not([type=checkbox]):not([type=radio]),textarea"));
+    cancelAnimationFrame(focusFrame);
+    focusFrame=requestAnimationFrame(()=>{
+      const field=document.activeElement;
+      if (!field?.matches(".form input:not([type=radio]),.form textarea,.form select,.chat-preview textarea")) return;
+      const panel=field.closest(".inquiry-scroll,.chat-body");
+      const bounds=panel?.getBoundingClientRect();
+      const upper=Math.max(top,bounds?.top ?? document.querySelector(".site-header").getBoundingClientRect().bottom)+10;
+      const lower=Math.min(top+height,bounds?.bottom ?? Infinity)-10;
+      const rect=field.getBoundingClientRect();
+      if(rect.height>lower-upper || !rect.height) return;
+      const delta=rect.top<upper || rect.bottom>lower ? (rect.top+rect.bottom-upper-lower)/2 : 0;
+      if(Math.abs(delta)>1) (panel || window).scrollBy({top:delta,behavior:"instant"});
+    });
   };
   window.visualViewport?.addEventListener("resize",viewport);
+  window.visualViewport?.addEventListener("scroll",viewport);
+  window.addEventListener("resize",viewport);
   document.addEventListener("focusin",viewport);
   document.addEventListener("focusout",()=>requestAnimationFrame(viewport));
   viewport();
@@ -300,11 +333,35 @@ function siteControls() {
   document.addEventListener("error", e => {
     const img = e.target;
     if (img instanceof HTMLImageElement && !img.dataset.failed) {
-      if (img.dataset.fallback && img.src!==safeHttpUrl(img.dataset.fallback)) {
-        img.src=img.dataset.fallback;
+      const original=safeHttpUrl(img.dataset.fallback);
+      if (original && img.src!==original) {
+        // Try a smaller CDN variant once before downloading a full PNG on a card.
+        const small=thumbUrl(original,200);
+        if(img.matches(".card-img > img:first-child") && /\.png$/i.test(original)
+          && small!==original && img.src!==small && !img.dataset.smallRetry) {
+          img.dataset.smallRetry="1";
+          img.src=small;
+          return;
+        }
+        img.src=original;
         return;
       }
       img.dataset.failed = "1";
+      if (img.matches(".card-img > img:first-child") && img.dataset.fallback) {
+        const card=img.closest(".card");
+        const retry=document.createElement("button");
+        retry.type="button";
+        retry.className="image-retry";
+        retry.textContent=label("retryImage");
+        retry.onclick=()=>{
+          retry.remove();
+          delete img.dataset.failed;
+          delete img.dataset.smallRetry;
+          img.src=thumbUrl(img.dataset.fallback,catalogImageWidth());
+          card.querySelector(".card-open").focus({preventScroll:true});
+        };
+        card.append(retry);
+      }
       img.src = "assets/logo.png";
     }
   }, true);
@@ -331,17 +388,30 @@ function filterControls(onReset) {
   panel.append(reset);
   const open = document.createElement("button");
   open.className = "btn btn-dark filter-open";
+  open.setAttribute("aria-haspopup","dialog");
   open.textContent = label("filter");
   filters.append(open, panel);
   const done = document.createElement("button");
   done.className = "btn btn-primary filter-done";
+  done.setAttribute("aria-live","polite");
   panel.append(done);
   let box;
   open.onclick = () => {
     box = modal(panel, label("filter"), "filter-sheet");
-    box.append(done);
-    done.onclick = () => box.close();
-    box.addEventListener("close", () => {panel.append(done);filters.append(panel);});
+    const header = document.createElement("header");
+    const title = document.createElement("h2");
+    title.textContent = label("filter");
+    header.append(title,box.querySelector(".dismiss"));
+    box.prepend(header);
+    const footer = document.createElement("footer");
+    footer.append(reset,done);
+    box.append(footer);
+    header.querySelector(".dismiss").focus({preventScroll:true});
+    box.addEventListener("close", () => {
+      panel.append(reset,done);
+      filters.append(panel);
+      if (open.getClientRects().length) open.focus({preventScroll:true});
+    });
   };
   matchMedia("(max-width: 1024px)").addEventListener("change", () => box?.close());
   return panel;
@@ -403,6 +473,17 @@ function layoutInquiry(box,form) {
   for(const child of [...form.children]) if(child!==actions) body.append(child);
   body.append(actions.querySelector(".form-note"));
   form.prepend(body);
+  const jump=body.querySelector(".jump-contact");
+  if(jump) {
+    actions.before(jump);
+    const editor=body.querySelector(".quote-lines");
+    const positionJump=()=>{
+      jump.hidden=editor.querySelectorAll(".basket-row").length<2 ||
+        (body.scrollTop>0 && editor.getBoundingClientRect().bottom<=body.getBoundingClientRect().bottom);
+    };
+    body.addEventListener("scroll",positionJump,{passive:true});
+    jump.addEventListener("click",positionJump);
+  }
   box.prepend(head);
   box.classList.add("inquiry-dialog");
   head.querySelector(".dismiss").focus({preventScroll:true});
@@ -462,7 +543,7 @@ function shopping() {
   if (!lightCatalog() && matchMedia("(hover:hover) and (pointer:fine)").matches) {
     document.addEventListener("pointerover",e=>{
       const area = e.target.closest(".card-img");
-      if (!area || area.children.length > 1) return;
+      if (!area || area.children.length > 1 || area.querySelector("[data-failed],[data-card-src]")) return;
       const second = byId.get(area.closest(".card").dataset.id)?.images[1];
       if (!second) return;
       const img = new Image();
@@ -533,6 +614,18 @@ function gallery(root,p) {
   const thumbs = [...root.querySelectorAll(".pd-thumbs button")];
   let index = 0;
   let viewer;
+  function switchPhoto(img) {
+    const src = p.images[index];
+    if (img.getAttribute("src") === src) return;
+    img.classList.remove("photo-changed");
+    // Keep the native image request and only animate a completed replacement.
+    img.onload = img.hasAttribute("src") ? () => {
+      img.onload = null;
+      if (img.complete && img.naturalWidth && !img.dataset.failed && img.getAttribute("src") === src)
+        img.classList.add("photo-changed");
+    } : null;
+    img.src = src;
+  }
   function show(i) {
     index = (i+thumbs.length)%thumbs.length;
     thumbs.forEach((btn,n)=>{
@@ -542,15 +635,23 @@ function gallery(root,p) {
     for (const container of [main,viewer].filter(Boolean)) {
       const img = container.querySelector("img");
       delete img.dataset.failed;
-      img.src = p.images[index];
+      switchPhoto(img);
       img.classList.remove("magnified");
-      container.querySelector("output").textContent = (index+1)+" / "+thumbs.length;
+      const zoom = container.querySelector(".zoom-toggle");
+      if (zoom) {
+        zoom.textContent="+";
+        zoom.setAttribute("aria-pressed","false");
+        img.parentElement.scrollTo(0,0);
+      }
+      const counter = container.querySelector("output");
+      if (counter) counter.textContent = (index+1)+" / "+thumbs.length;
     }
     const thumb = thumbs[index];
     const strip = thumb.parentElement;
     strip.scrollLeft += thumb.getBoundingClientRect().left-strip.getBoundingClientRect().left-(strip.clientWidth-thumb.clientWidth)/2;
   }
   function controls(el) {
+    if (thumbs.length < 2) return;
     el.insertAdjacentHTML("beforeend",`<output></output><button class="prev" aria-label="${label("prev")}">‹</button><button class="next" aria-label="${label("next")}">›</button>`);
     el.querySelector(".prev").onclick = () => show(index-1);
     el.querySelector(".next").onclick = () => show(index+1);
@@ -572,18 +673,34 @@ function gallery(root,p) {
     };
   }
   controls(main);
-  thumbs.forEach((btn,n)=>btn.onclick=()=>show(n));
+  thumbs.forEach((btn,n)=>{
+    btn.onclick=()=>show(n);
+    btn.onkeydown=e=>{
+      if (!["ArrowLeft","ArrowRight","Home","End"].includes(e.key)) return;
+      e.preventDefault();
+      const direction=document.documentElement.dir==="rtl" ? -1 : 1;
+      show(e.key==="Home" ? 0 : e.key==="End" ? thumbs.length-1 :
+        n+(e.key==="ArrowRight" ? direction : -direction));
+      thumbs[index].focus({preventScroll:true});
+    };
+  });
+  if (thumbs.length===1) thumbs[0].parentElement.hidden=true;
   show(0);
   main.querySelector(".pd-zoom").onclick = () => {
-    viewer = modal('<div class="zoom-scroll"><img></div>',p.title,"viewer");
+    viewer = modal('<div class="zoom-scroll"><img referrerpolicy="no-referrer"></div>',p.title,"viewer");
     const image = viewer.querySelector("img");
     image.alt = p.title;
     const area = image.parentElement;
     image.draggable = false;
-    image.ondblclick = () => image.classList.toggle("magnified");
+    image.ondblclick = () => {
+      const enlarged=image.classList.toggle("magnified");
+      zoom.setAttribute("aria-pressed",enlarged);
+      zoom.textContent=enlarged ? "−" : "+";
+    };
     const zoom = document.createElement("button");
     zoom.className = "zoom-toggle";
-    zoom.textContent = "±";
+    zoom.textContent = "+";
+    zoom.setAttribute("aria-pressed","false");
     zoom.setAttribute("aria-label",t("pd.zoom","Zoom"));
     zoom.onclick = image.ondblclick;
     viewer.append(zoom);
@@ -598,7 +715,7 @@ function gallery(root,p) {
       area.scrollTo(drag[0]-e.clientX,drag[1]-e.clientY);
     };
     image.onlostpointercapture = ()=>{drag=null;};
-    viewer.onclose = () => {viewer = null;};
+    viewer.onclose = e => {if (viewer === e.target) viewer = null;};
     controls(viewer);
     show(index);
   };
@@ -625,7 +742,11 @@ function gallery(root,p) {
     let active = links.firstChild;
     for (const link of links.children) if (document.getElementById(link.hash.slice(1)).getBoundingClientRect().top<=145) active=link;
     if (!active.classList.contains("current")) {
-      for (const link of links.children) link.classList.toggle("current",link===active);
+      for (const link of links.children) {
+        link.classList.toggle("current",link===active);
+        if (link===active) link.setAttribute("aria-current","location");
+        else link.removeAttribute("aria-current");
+      }
       const rect=active.getBoundingClientRect(), bounds=links.getBoundingClientRect();
       if(rect.left<bounds.left || rect.right>bounds.right)
         links.scrollLeft+=rect.left-bounds.left-(bounds.width-rect.width)/2;
@@ -697,6 +818,8 @@ function collectionTools() {
       favorites = favorites.includes(id) ? favorites.filter(x=>x!==id) : [id,...favorites].slice(0,20);
       if (!favorites.includes(id) && btn.closest("dialog.comparison")) btn.closest(".card")?.remove();
       updateFavorites();
+      if (favorites.includes(id)) btn.classList.add("saved-feedback");
+      else btn.classList.remove("saved-feedback");
     } else if (btn.hasAttribute("data-preview")) {
       const box = modal(cardHtml(p,cardImageWidth()),label("preview"),"preview-box");
       box.querySelector("[data-preview]").remove();
@@ -738,12 +861,13 @@ function suggest(input) {
   input.setAttribute("aria-expanded","false");
   panel.setAttribute("role","listbox");
   input.after(panel);
-  let index = -1, version = 0, timer;
+  let index = -1, version = 0, timer, pending;
   const remember = () => {
     const q = input.value.trim();
     if (q) save("queries",[q,...saved("queries",[]).filter(x=>x!==q)].slice(0,6));
   };
   const hide = () => {
+    pending?.abort();
     version++;
     clearTimeout(timer);
     panel.hidden = true;
@@ -783,7 +907,8 @@ function suggest(input) {
     if (!summary?.bases) return;
     timer = setTimeout(async()=>{
       try {
-        const data = await fetchView("suggest",{q,lang:document.documentElement.lang});
+        pending=new AbortController();
+        const data = await fetchView("suggest",{q,lang:document.documentElement.lang},pending.signal);
         if (version===current) show(data.suggestions || []);
       } catch { /* Search itself remains available. */ }
     },160);
@@ -845,7 +970,9 @@ function areaTool(qty,p,form) {
     hint.textContent=invalid ? format : n ? localNumber(area())+" "+units.value+" ≈ "+localNumber(metric)+" m² → "+localNumber(Math.ceil(metric))+" m² · MOQ "+localNumber(p.moq)+" m²" : label("rounded");
     apply.disabled=!n;
     input.setCustomValidity(invalid?format:input.value.trim()?label("applyArea"):"");
-    apply.textContent=label("applyArea")+(n?" · "+localNumber(n)+" m²":"");
+    // A change on blur can run between pointerdown and click in WebKit.
+    const caption=label("applyArea")+(n?" · "+localNumber(n)+" m²":"");
+    if (apply.textContent!==caption) apply.textContent=caption;
   };
   input.oninvalid=()=>{tool.open=true;};
   input.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();apply.click();}};
@@ -989,7 +1116,17 @@ function openBasket(update,warning) {
     heading.textContent=label("basket")+" · "+basket.length+"/12";
     if(basket.length<12) box.querySelector('[role="alert"]')?.remove();
   };
-  if (!basket.length) { box.append("—"); return; }
+  if (!basket.length) {
+    const empty=document.createElement("div");
+    empty.className="empty";
+    const browse=document.createElement("a");
+    browse.className="btn btn-primary";
+    browse.href="products.html?lang="+encodeURIComponent(document.documentElement.lang);
+    browse.textContent=t("hero.browse","Browse products");
+    empty.append(label("emptyBasket"),document.createElement("br"),browse);
+    box.append(empty);
+    return;
+  }
   const reset = document.createElement("button");
   reset.type="button";
   reset.className="btn btn-line";
@@ -1035,7 +1172,7 @@ function openBasket(update,warning) {
   form.quoteProducts=items;
   form.updateBasket=syncCount;
   form.clearBasket=()=>reset.click();
-  form.onReceived=()=>{ basket=basket.filter(x=>!items.some(p=>p.id===x.id));update();reset.remove(); };
+  form.onReceived=()=>{ basket=basket.filter(x=>!items.some(p=>p.id===x.id));syncCount();reset.remove(); };
   bindInquiryForm(form,null);
   layoutInquiry(box,form);
   box.oncancel=e=>{if(form.getAttribute("aria-busy")==="true") e.preventDefault();};
@@ -1081,6 +1218,34 @@ function validPhone(value) {
   return !value.trim() || /^\+[1-9][0-9]{6,14}$/.test(value.trim().replace(/[ -]/g,""));
 }
 
+function quantityControl(qty,unit) {
+  const control=document.createElement("div");
+  control.className="quantity-control";
+  qty.inputMode="numeric";
+  const step=direction=>{
+    const button=document.createElement("button");
+    button.type="button";
+    button.textContent=direction>0 ? "+" : "−";
+    button.setAttribute("aria-label",button.textContent+" "+qty.getAttribute("aria-label"));
+    button.onclick=()=>{
+      const next=qty.value ? Math.round(qty.valueAsNumber)+direction : Number(qty.min);
+      qty.value=String(Math.max(Number(qty.min),Math.min(Number(qty.max),next)));
+      qty.dispatchEvent(new Event("input",{bubbles:true}));
+    };
+    return button;
+  };
+  const minus=step(-1), plus=step(1);
+  const update=()=>{
+    minus.disabled=qty.valueAsNumber<=Number(qty.min);
+    plus.disabled=qty.valueAsNumber>=Number(qty.max);
+  };
+  qty.addEventListener("input",update);
+  qty.addEventListener("change",update);
+  update();
+  control.append(minus,qty,plus,unit);
+  return control;
+}
+
 function inquiryFields(form,product) {
   const products = form.quoteProducts || (product?[product]:[]);
   const inBasket = form.dataset.draft==="basket";
@@ -1105,6 +1270,40 @@ function inquiryFields(form,product) {
   actions.insertAdjacentHTML("beforebegin",'<label class="field">'+label("phone")+'<input type="tel" name="phone" maxlength="30" autocomplete="tel" placeholder="+…"></label>'+
     '<label class="field">'+label("file")+' · PNG ≤512 KiB<input type="file" accept="image/png" name="reference"></label>');
   const prefix="inquiry-"+(++inquirySequence);
+  for(const key of ["name","email","message"]) {
+    const field=form.elements[key];
+    const warning=document.createElement("span");
+    warning.className="field-warning";
+    warning.id=prefix+"-"+key+"-error";
+    field.after(warning);
+    field.setAttribute("aria-describedby",warning.id);
+    const update=()=>{
+      field.setAttribute("aria-invalid",String(!field.validity.valid));
+      warning.textContent=field.validationMessage;
+    };
+    field.addEventListener("invalid",update);
+    field.addEventListener("input",()=>{if(warning.textContent) update();});
+    form.addEventListener("reset",()=>{
+      field.removeAttribute("aria-invalid");
+      warning.textContent="";
+    });
+  }
+  for(const name of ["name","email","company","country","phone","quantity"]) {
+    form.elements[name].enterKeyHint="next";
+  }
+  form.elements.email.autocapitalize="none";
+  form.elements.email.spellcheck=false;
+  form.addEventListener("keydown",event=>{
+    const field=event.target;
+    if(event.key!=="Enter" || event.isComposing || field.enterKeyHint!=="next") return;
+    const inputs=[...form.querySelectorAll("input,textarea")].filter(el=>
+      !el.disabled && !el.readOnly && !["radio","file","hidden"].includes(el.type) && el.getClientRects().length);
+    const next=inputs[inputs.indexOf(field)+1];
+    if(next) {
+      event.preventDefault();
+      if(field.reportValidity()) next.focus();
+    }
+  });
   const phone=form.elements.phone;
   const warning=document.createElement("span");
   warning.className="phone-warning";
@@ -1113,12 +1312,13 @@ function inquiryFields(form,product) {
   phone.closest(".field").append(warning);
   phone.setAttribute("aria-label",label("phone"));
   phone.setAttribute("aria-describedby",warning.id);
-  const validatePhone=()=>{
+  const validatePhone=event=>{
     const message=validPhone(phone.value) ? "" : label("phoneHint");
     phone.setCustomValidity(message);
     phone.setAttribute("aria-invalid",String(!!message));
-    warning.textContent=message;
+    if(!message || event?.type!=="input" || warning.textContent) warning.textContent=message;
   };
+  phone.addEventListener("invalid",validatePhone);
   phone.addEventListener("blur",validatePhone);
   phone.addEventListener("input",validatePhone);
   phone.addEventListener("change",validatePhone);
@@ -1126,11 +1326,24 @@ function inquiryFields(form,product) {
   queueMicrotask(validatePhone);
   const persist = ()=>inBasket ? save("basket",basket) : save(key,rows);
   const lines = [];
+  const originalOrder=inBasket ? basket.map(row=>row.id) : [];
   const editor=document.createElement("div");
   editor.className="field full quote-lines";
   if(products.length) {
     form.querySelector(".pd-form-head, .field").after(editor);
     form.elements.product.closest(".field").hidden=true;
+  }
+  if(products.length>1) {
+    const jump=document.createElement("button");
+    jump.type="button";
+    jump.className="chip jump-contact";
+    jump.textContent=label("contactJump");
+    jump.onclick=()=>{
+      const name=form.elements.name;
+      name.focus({preventScroll:true});
+      name.scrollIntoView({block:"center",behavior:"instant"});
+    };
+    editor.append(jump);
   }
   for (const p of products) {
     const selected=!sample && basket.find(x=>x.id===p.id);
@@ -1142,6 +1355,7 @@ function inquiryFields(form,product) {
     title.title=p.title;
     title.textContent=(p.title.length>80?Array.from(p.title).slice(0,77).join("")+"…":p.title)+" · "+p.id+(sample?" · "+label("policy"):" · MOQ "+p.moq+" "+unitLabel(p.unit));
     const thumb=new Image();
+    thumb.referrerPolicy="no-referrer";
     thumb.dataset.fallback=p.images[0];thumb.src=thumbUrl(p.images[0],100);thumb.alt="";thumb.width=56;thumb.height=56;
     title.prepend(thumb);
     const qty = document.createElement("input");
@@ -1167,7 +1381,7 @@ function inquiryFields(form,product) {
     if (main) {
       main.value=option.value;
       main.onchange?.();
-      main.addEventListener("change",()=>{option.value=main.value;option.dispatchEvent(new Event("change"));});
+      main.addEventListener("change",()=>{option.value=main.value;option.dispatchEvent(new Event("change",{bubbles:true}));});
     }
     const note = document.createElement("input");
     note.maxLength=300; note.value=row.note; note.placeholder=label("note");
@@ -1181,7 +1395,8 @@ function inquiryFields(form,product) {
     };
     group.oninput=group.onchange=sync;
     group.append(title,option);
-    if (!sample) group.append(qty,unitLabel(p.unit));
+    if (!sample) group.append(quantityControl(qty,unitLabel(p.unit)));
+    note.className="line-note";
     group.append(note);
     const existing=selected;
     if (!sample && !inBasket && existing) {
@@ -1192,17 +1407,36 @@ function inquiryFields(form,product) {
     }
     if (inBasket) {
       const remove=document.createElement("button");
-      remove.type="button"; remove.textContent="×";remove.className="chip";
+      remove.type="button"; remove.textContent="×";remove.className="chip remove-row";
       remove.setAttribute("aria-label",label("removeItem")+" · "+p.id);
       remove.onclick=()=>{
         if (basket.length === 1) return form.clearBasket();
+        const syncList=()=>{
+          form.updateBasket();
+          const jump=form.querySelector(".jump-contact");
+          if(jump) jump.hidden=lines.length<2;
+          form.elements.product.value=lines.map(get=>get().id).join(", ");
+          form.dispatchEvent(new Event("input"));
+        };
+        const [readLine]=lines.splice(lines.findIndex(get=>get().id===p.id),1);
         basket=basket.filter(x=>x!==row);
-        form.updateBasket();
-        group.remove();
-        lines.splice(lines.findIndex(get=>get().id===p.id),1);
-        form.elements.product.value=lines.map(get=>get().id).join(", ");
+        const undo=document.createElement("button");
+        undo.type="button";
+        undo.className="chip undo-row";
+        undo.textContent=label("undoRemove")+" · #"+p.id;
+        group.replaceWith(undo);
+        syncList();
+        undo.onclick=()=>{
+          basket.push(row);
+          basket.sort((a,b)=>originalOrder.indexOf(a.id)-originalOrder.indexOf(b.id));
+          lines.push(readLine);
+          lines.sort((a,b)=>originalOrder.indexOf(a().id)-originalOrder.indexOf(b().id));
+          undo.replaceWith(group);
+          syncList();
+          remove.focus({preventScroll:true});
+        };
         if(!lines.length) form.closest("dialog").close();
-        else form.dispatchEvent(new Event("input"));
+        else undo.focus({preventScroll:true});
       };
       group.append(remove);
     }
@@ -1217,36 +1451,27 @@ function inquiryFields(form,product) {
     form.elements.quantity.disabled=true;
     form.elements.quantity.value="";
   }
-  const number=publicProfile?.contacts?.map(c=>normalizePublicContact(c).whatsapp.replace(/\D/g,"")).find(n=>/^[1-9]\d{6,14}$/.test(n));
-  if (number && lines.length && !sample) {
+  const addWhatsApp=()=>{
+    const number=publicProfile?.contacts?.map(c=>normalizePublicContact(c).whatsapp.replace(/\D/g,"")).find(n=>/^[1-9]\d{6,14}$/.test(n));
+    if (!number || sample) return;
     const link=document.createElement("a");
-    link.target="_blank"; link.rel="noopener noreferrer"; link.textContent="WhatsApp";
-    const refresh=()=>{link.href=whatsapp(number,lines.map(get=>get()));};
-    form.addEventListener("reset",()=>queueMicrotask(refresh));
+    link.className="chat-action";
+    link.href="#inquiry";
+    link.setAttribute("aria-haspopup","dialog");
+    link.textContent="WhatsApp";
     link.addEventListener("click",e=>{
       e.preventDefault();
       if(!form.validateLines()) return;
-      const preview=modal("<h2>WhatsApp</h2>", "WhatsApp","comparison");
-      const text=document.createElement("textarea");
-      text.rows=7;text.style.width="100%";text.dir="auto";text.setAttribute("aria-label","WhatsApp");
-      text.value=new URL(link.href).searchParams.get("text");
-      const open=link.cloneNode(true);
-      open.className="btn btn-primary";
-      open.onclick=()=>{open.href="https://wa.me/"+number+"?text="+encodeURIComponent(text.value);};
-      const withNotes=document.createElement("button");
-      withNotes.type="button";withNotes.className="chip";withNotes.textContent=label("includeNote");
-      withNotes.hidden=!lines.some(get=>get().note.trim());
-      withNotes.onclick=()=>{
-        text.value+="\n"+lines.map(get=>get()).filter(x=>x.note.trim()).map(x=>x.id+" · "+x.note).join("\n");
-        withNotes.remove();
-      };
-      preview.append(text,withNotes,open);
+      const selected=lines.map(get=>get());
+      const message=selected.length ? whatsappMessage(selected) :
+        [form.elements.product.value || t("form.general","General inquiry"),form.elements.quantity.value.trim()].filter(Boolean).join(" · ");
+      const notes=selected.filter(x=>x.note.trim()).map(x=>x.id+" · "+x.note).join("\n");
+      chatPreview(number,message,notes);
     });
-    refresh();
-    form.addEventListener("input",e=>{if(e.target===form || editor.contains(e.target)) refresh();});
-    editor.addEventListener("change",refresh);
     actions.append(link);
-  }
+  };
+  if (publicProfile) addWhatsApp();
+  else profileReady?.then(addWhatsApp);
   const summary=document.createElement("output");
   summary.setAttribute("aria-live","polite");
   summary.className="field full quote-summary";
@@ -1273,12 +1498,17 @@ function inquiryFields(form,product) {
   check.className="chip receipt-check";check.type="button";check.textContent=label("check");
   const receipt=document.createElement("output");
   const submit=form.querySelector('[type="submit"]');
+  let recoveryCounted=false;
   function showReceipt(number) {
     receipt.hidden=false;
     receipt.textContent=number ? t("form.sent","Inquiry received")+" · "+number : label("unknown");
     separate.hidden=!number;
     submit.hidden=!!number;
-    if(number) form.querySelector(".form-note").textContent="";
+    if(number) {
+      form.querySelector(".form-note").textContent="";
+      if(!recoveryCounted) form.onReceiptRecovered?.();
+      recoveryCounted=true;
+    }
     receipt.scrollIntoView({block:"nearest"});
   }
   receipt.className="field full receipt-status";
@@ -1288,6 +1518,7 @@ function inquiryFields(form,product) {
   separate.textContent=label("separate");
   separate.onclick=()=>{
     if(!confirm(receipt.textContent+"\n"+label("separate")+"?")) return;
+    recoveryCounted=false;
     retry=null;sendSeparately=true;save(retryKey,null);
     check.hidden=receipt.hidden=separate.hidden=true;
     submit.hidden=false;
@@ -1415,9 +1646,64 @@ function inquiryFields(form,product) {
   };
 }
 
-function whatsapp(number,lines) {
-  return "https://wa.me/"+number+"?text="+encodeURIComponent(lines.map(x=>
-    new URL("product.html?id="+encodeURIComponent(x.id),location.href).href+" "+x.option+" × "+x.quantity+" "+unitLabel(x.unit)).join("\n"));
+function chatPreview(number,message,notes) {
+  const title="WhatsApp · "+label("preview");
+  const box=modal(`<header class="inquiry-heading"><h2>${escapeHtml(title)}</h2></header>
+    <div class="chat-body"><textarea dir="auto" aria-label="WhatsApp"></textarea>
+    <button type="button" class="chip"></button><output role="status"></output></div>
+    <footer><button type="button" class="btn btn-line"></button>
+    <a class="btn btn-primary" target="_blank" rel="noopener noreferrer"></a></footer>`,title,"chat-preview");
+  const dismiss=box.querySelector(".dismiss");
+  box.querySelector("header").append(dismiss);
+  dismiss.focus({preventScroll:true});
+  const text=box.querySelector("textarea"), add=box.querySelector(".chip");
+  const copy=box.querySelector("footer button"), open=box.querySelector("footer a");
+  const status=box.querySelector("output");
+  let copyVersion=0;
+  const update=()=>{
+    copyVersion++;
+    status.classList.remove("saved-feedback");
+    status.textContent="";
+    copy.disabled=!text.value.trim();
+    open.href="https://wa.me/"+number+"?text="+encodeURIComponent(text.value);
+  };
+  text.value=message;
+  text.oninput=update;
+  update();
+  open.textContent=label("openChat");
+  add.textContent=label("includeNote");
+  add.hidden=!notes;
+  add.onclick=()=>{
+    text.value+="\n"+notes;
+    add.hidden=true;
+    update();
+    text.focus();
+    text.setSelectionRange(text.value.length,text.value.length);
+  };
+  copy.textContent=label("copyText");
+  copy.onclick=async()=>{
+    const version=++copyVersion;
+    status.classList.remove("saved-feedback");
+    try {
+      await navigator.clipboard.writeText(text.value);
+      if(version!==copyVersion || !box.open) return;
+      status.textContent=label("copied");
+      status.classList.add("saved-feedback");
+    } catch {
+      if(version!==copyVersion || !box.open) return;
+      text.focus();
+      text.select();
+      status.textContent=label("manualCopy");
+    }
+  };
+}
+
+function whatsappMessage(lines) {
+  return lines.map(x=>{
+    const url=new URL("product.html?id="+encodeURIComponent(x.id),location.href);
+    const item=["SOFORD #"+x.id,x.option].filter(Boolean).join(" · ");
+    return item+" × "+x.quantity+" "+unitLabel(x.unit)+"\n"+url.href;
+  }).join("\n\n");
 }
 
 function blocks(kind) {
@@ -1430,36 +1716,12 @@ function blocks(kind) {
 }
 function block(kind,key) { return blocks(kind).find(b=>b.key===key); }
 
-async function operations() {
-  const featured = document.querySelector("[data-featured]");
-  featured.closest("section").id="featured";
-  document.querySelector('[data-i18n="popular.title"]').textContent=label("featured");
-  document.querySelector('[data-i18n="popular.eyebrow"]').textContent=t("nav.products","Products");
-  for (const id of publicProfile?.hidden || []) {
-    const section=document.getElementById(id);
-    if (section) section.hidden=true;
-    document.querySelectorAll('a[href="#'+id+'"]').forEach(a=>a.hidden=true);
-  }
-  for (const item of blocks("category").reverse()) {
-    const card=[...document.querySelectorAll("[data-category]")].find(c=>c.dataset.category===item.key);
-    if (!card) continue;
-    if (safeHttpUrl(item.image)) card.querySelector("img").src=item.image;
-    card.parentElement.prepend(card);
-  }
-  const shortcuts=document.createElement("nav");
-  shortcuts.className="hero-categories";
-  shortcuts.setAttribute("aria-label",t("nav.products","Products"));
-  for(const category of CATEGORIES) {
-    if(!groupInfo(category.id)?.count && !inCategory(category.id).length) continue;
-    const link=document.createElement("a");
-    link.href="products.html?cat="+category.id+"&lang="+document.documentElement.lang;
-    link.textContent=catName(category);
-    shortcuts.append(link);
-  }
-  if(shortcuts.childElementCount) document.querySelector(".hero-grid").append(shortcuts);
+// Start the configured hero independently of the catalog.
+function renderBanner() {
+  const area=document.querySelector(".hero-visual");
+  if (!area || area.querySelector(".hero-main[src]")) return;
   const slides = blocks("banner").filter(b=>safeHttpUrl(b.image));
   if (slides.length) {
-    const area=document.querySelector(".hero-visual");
     const media=matchMedia("(max-width:600px)");
     const link=document.createElement("a");
     const img=new Image();
@@ -1494,7 +1756,39 @@ async function operations() {
     };
     media.onchange=()=>show(index);
     show(0);
+  } else {
+    const hero=safeHttpUrl(publicProfile?.heroImage);
+    if (hero) area.querySelector(".hero-main").src=hero;
   }
+}
+
+async function operations() {
+  const featured = document.querySelector("[data-featured]");
+  featured.closest("section").id="featured";
+  document.querySelector('[data-i18n="popular.title"]').textContent=label("featured");
+  document.querySelector('[data-i18n="popular.eyebrow"]').textContent=t("nav.products","Products");
+  for (const id of publicProfile?.hidden || []) {
+    const section=document.getElementById(id);
+    if (section) section.hidden=true;
+    document.querySelectorAll('a[href="#'+id+'"]').forEach(a=>a.hidden=true);
+  }
+  for (const item of blocks("category").reverse()) {
+    const card=[...document.querySelectorAll("[data-category]")].find(c=>c.dataset.category===item.key);
+    if (!card) continue;
+    card.parentElement.prepend(card);
+  }
+  const shortcuts=document.createElement("nav");
+  shortcuts.className="hero-categories";
+  shortcuts.setAttribute("aria-label",t("nav.products","Products"));
+  for(const category of CATEGORIES) {
+    if(!groupInfo(category.id)?.count && !inCategory(category.id).length) continue;
+    const link=document.createElement("a");
+    link.href="products.html?cat="+category.id+"&lang="+document.documentElement.lang;
+    link.textContent=catName(category);
+    shortcuts.append(link);
+  }
+  document.querySelector(".category-reserve")?.remove();
+  if(shortcuts.childElementCount) document.querySelector(".hero-grid").append(shortcuts);
   for (const [kind,id] of [["scenario","applications"],["factory","why"],["certificate","why"],["case","applications"],["faq","faq"]]) {
     for (const b of blocks(kind)) {
       const el=document.createElement(kind==="faq"?"details":"article");
@@ -1605,7 +1899,11 @@ function cardImageWidth() {
 function catalogImageWidth() {
   // At two columns the image occupies less than half the viewport.
   const width = globalThis.innerWidth;
-  if (lightCatalog() && width >= 360 && width <= 400 && globalThis.devicePixelRatio <= 1) return 200;
+  if (width >= 360 && width <= 600 && !saved("list",false)) {
+    const pixels=(width-44)/2 * (globalThis.devicePixelRatio || 1);
+    if (pixels<=200) return 200;
+    if (pixels<=350) return 350;
+  }
   return cardImageWidth();
 }
 

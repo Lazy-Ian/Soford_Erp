@@ -11,7 +11,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600;700&display=optional" rel="stylesheet" media="print" data-fonts>
-  <link rel="stylesheet" href="assets/site.css?v=20261218-66">
+  <link rel="stylesheet" href="assets/site.css?v=20261221-87">
+  <script defer src="assets/i18n-extra.js?v=20261215-38"></script>
+  <script defer src="assets/i18n.js?v=20261215-38"></script>
+  <script defer src="assets/shop.js?v=20261221-87"></script>
+  <script defer src="assets/site.js?v=20261221-87"></script>
 </head>
 <body data-page="home">
 
@@ -43,18 +47,19 @@
       <div>
         <span class="eyebrow" data-i18n="hero.eyebrow">Factory direct · Shandong, China</span>
         <h1 data-i18n-html="hero.title">Rubber flooring <em>made to fit.</em></h1>
-        <p class="lead" data-i18n="hero.lead">Soford manufactures rubber gym flooring, outdoor safety surfaces, artificial grass and EVA mats for gyms, contractors and distributors worldwide — with your size, colour and logo.</p>
-        <p class="hero-proof" data-i18n="hero.proof">OEM colour &amp; logo · FOB Qingdao · Sample fee offset on the first order</p>
+        <p class="lead" data-i18n="hero.lead">Gym flooring, playground surfaces, artificial grass and EVA mats. Custom sizes, colours and logos.</p>
         <div class="hero-actions">
           <a class="btn btn-primary" href="#contact" data-i18n="hero.quote">Request a free quote</a>
           <a class="btn btn-ghost" href="products.html" data-i18n="hero.browse">Browse products</a>
         </div>
+        <p class="hero-proof" data-i18n="hero.proof">OEM colour &amp; logo · FOB Qingdao · Sample fee offset on the first order</p>
       </div>
       <div class="hero-visual">
         <img class="hero-main" fetchpriority="high" alt="Rubber gym flooring tiles" referrerpolicy="no-referrer">
-        <img class="hero-swatch" alt="Artificial grass" referrerpolicy="no-referrer">
-        <img class="hero-swatch" alt="Outdoor playground rubber flooring" referrerpolicy="no-referrer">
+        <img class="hero-swatch" fetchpriority="low" decoding="async" alt="Artificial grass" referrerpolicy="no-referrer">
+        <img class="hero-swatch" fetchpriority="low" decoding="async" alt="Outdoor playground rubber flooring" referrerpolicy="no-referrer">
       </div>
+      <div class="category-reserve" aria-hidden="true"></div>
     </div>
   </section>
   <section class="stats-band">
@@ -78,7 +83,7 @@
         </div>
         <p data-i18n="lines.lead">From 4 mm rolls to 50 mm deadlift tiles, from football turf to taekwondo mats — choose a line to see every model, size and price.</p>
       </div>
-      <div class="cats" data-cats></div>
+      <div class="cats" data-cats><div class="category-placeholder" aria-hidden="true"></div></div>
     </div>
   </section>
 
@@ -91,7 +96,13 @@
         </div>
         <a class="btn btn-line" href="products.html" data-i18n="popular.all">View all products</a>
       </div>
-      <div class="grid" data-featured></div>
+      <div class="grid" data-featured>
+        <span class="loading-status" role="status" data-i18n="catalog.loading">Loading products…</span>
+        <div class="skeleton" aria-hidden="true"></div>
+        <div class="skeleton" aria-hidden="true"></div>
+        <div class="skeleton" aria-hidden="true"></div>
+        <div class="skeleton" aria-hidden="true"></div>
+      </div>
     </div>
   </section>
 
@@ -106,27 +117,27 @@
       </div>
       <div class="scenes">
         <a class="scene" href="products.html?cat=gym-tiles" data-scene="gym">
-          <img alt="" referrerpolicy="no-referrer">
+          <img loading="lazy" decoding="async" fetchpriority="low" alt="" referrerpolicy="no-referrer">
           <div><b data-i18n="app.gym.metric">15–50 mm</b><h3 data-i18n="app.gym.title">Commercial gyms &amp; CrossFit</h3></div>
         </a>
         <a class="scene" href="products.html?cat=gym-tiles" data-scene="home">
-          <img alt="" referrerpolicy="no-referrer">
+          <img loading="lazy" decoding="async" fetchpriority="low" alt="" referrerpolicy="no-referrer">
           <div><b data-i18n="app.home.metric">Interlocking</b><h3 data-i18n="app.home.title">Home gyms</h3></div>
         </a>
         <a class="scene" href="products.html?cat=outdoor-playground" data-scene="play">
-          <img alt="" referrerpolicy="no-referrer">
+          <img loading="lazy" decoding="async" fetchpriority="low" alt="" referrerpolicy="no-referrer">
           <div><b data-i18n="app.play.metric">UV / non-toxic</b><h3 data-i18n="app.play.title">Playgrounds &amp; schools</h3></div>
         </a>
         <a class="scene" href="products.html?cat=artificial-grass" data-scene="field">
-          <img alt="" referrerpolicy="no-referrer">
+          <img loading="lazy" decoding="async" fetchpriority="low" alt="" referrerpolicy="no-referrer">
           <div><b data-i18n="app.field.metric">40–50 mm</b><h3 data-i18n="app.field.title">Football &amp; sports fields</h3></div>
         </a>
         <a class="scene" href="products.html?cat=artificial-grass" data-scene="garden">
-          <img alt="" referrerpolicy="no-referrer">
+          <img loading="lazy" decoding="async" fetchpriority="low" alt="" referrerpolicy="no-referrer">
           <div><b data-i18n="app.garden.metric">25–35 mm</b><h3 data-i18n="app.garden.title">Landscaping &amp; gardens</h3></div>
         </a>
         <a class="scene" href="products.html?cat=eva-mats" data-scene="martial">
-          <img alt="" referrerpolicy="no-referrer">
+          <img loading="lazy" decoding="async" fetchpriority="low" alt="" referrerpolicy="no-referrer">
           <div><b data-i18n="app.martial.metric">20–40 mm</b><h3 data-i18n="app.martial.title">Martial arts studios</h3></div>
         </a>
       </div>
@@ -238,8 +249,8 @@
           </div>
         </div>
         <div class="field"><label for="f-name" data-i18n="form.name">Your name *</label><input id="f-name" name="name" required maxlength="100" autocomplete="name"></div>
-        <div class="field"><label for="f-company" data-i18n="form.company">Company</label><input id="f-company" name="company" maxlength="200" autocomplete="organization"></div>
         <div class="field"><label for="f-email" data-i18n="form.email">Email *</label><input id="f-email" name="email" type="email" required maxlength="200" autocomplete="email"></div>
+        <div class="field"><label for="f-company" data-i18n="form.company">Company</label><input id="f-company" name="company" maxlength="200" autocomplete="organization"></div>
         <div class="field"><label for="f-country" data-i18n="form.country">Country</label><input id="f-country" name="country" maxlength="100" autocomplete="country-name"></div>
         <div class="field"><label for="f-product" data-i18n="form.product">Product</label><select id="f-product" name="product"></select></div>
         <div class="field"><label for="f-qty" data-i18n="form.qty">Quantity</label><input id="f-qty" name="quantity" maxlength="100" data-i18n-placeholder="form.qtyPh" placeholder="e.g. 500 m² / 1 container"></div>
@@ -286,9 +297,5 @@
   <a class="btn btn-primary" href="#contact" data-i18n="nav.quote">Get a quote</a>
 </nav>
 
-<script src="assets/i18n-extra.js?v=20261215-38"></script>
-<script src="assets/i18n.js?v=20261215-38"></script>
-<script src="assets/shop.js?v=20261218-66"></script>
-<script src="assets/site.js?v=20261218-66"></script>
 </body>
 </html>
