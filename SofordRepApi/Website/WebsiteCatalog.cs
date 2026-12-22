@@ -7,7 +7,7 @@ using System.Security.Claims;
 /// </summary>
 public sealed class WebsiteCatalog(ProductRepository products)
 {
-    private readonly object _gate = new();
+    private readonly SemaphoreSlim _gate = new(1, 1);
     private long _generation = -1;
     internal sealed record Snapshot(IReadOnlyList<WebsiteProduct> Items, IReadOnlyDictionary<string,string> Descriptions)
     {
@@ -19,12 +19,26 @@ public sealed class WebsiteCatalog(ProductRepository products)
 
     internal async Task<Snapshot> ReadAsync()
     {
-        var generation = products.Generation;
-        lock (_gate)
+        // Coalesce concurrent cache misses after a repository write. Recheck after
+        // waiting so followers reuse the first reader's published snapshot.
+        await _gate.WaitAsync();
+        try
         {
+            var generation = products.Generation;
             if (generation == _generation) return _snapshot;
+            var snapshot = await BuildSnapshotAsync();
+            if (products.Generation == generation)
+            {
+                _snapshot = snapshot;
+                _generation = generation;
+            }
+            return snapshot;
         }
+        finally { _gate.Release(); }
+    }
 
+    private async Task<Snapshot> BuildSnapshotAsync()
+    {
         // The repository migrates legacy rows before returning them. Cache only the public
         // publication and use one generation for the product card and the detail HTML.
         var source = await products.GetAllAsync();
@@ -34,16 +48,7 @@ public sealed class WebsiteCatalog(ProductRepository products)
             if (row.WebsitePublication is { } published && WebsiteCatalogProjection.ValidId(published.Product.Id))
                 descriptions.TryAdd(published.Product.Id, published.Description);
         }
-        var snapshot = new Snapshot(WebsiteCatalogProjection.Project(source), descriptions);
-        lock (_gate)
-        {
-            if (products.Generation == generation)
-            {
-                _snapshot = snapshot;
-                _generation = generation;
-            }
-        }
-        return snapshot;
+        return new Snapshot(WebsiteCatalogProjection.Project(source), descriptions);
     }
 
     public async Task<IReadOnlyList<WebsiteProduct>> ListAsync() => (await ReadAsync()).Items;
@@ -349,7 +354,11 @@ public static class WebsiteCatalogEndpoints
         app.MapGet("/public/products", async (HttpContext http, WebsiteCatalog catalog) =>
         {
             http.Response.Headers.CacheControl = "no-cache";
-            return Results.Json(await WebsiteBrowse.ViewAsync(catalog, http.Request.Query));
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
+            var view = await WebsiteBrowse.ViewAsync(catalog, http.Request.Query);
+            var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(start);
+            http.Response.Headers["Server-Timing"] = FormattableString.Invariant($"catalog;dur={elapsed.TotalMilliseconds:F2}");
+            return Results.Json(view);
         }).AllowAnonymous().RequireCors(InquiryEndpoints.CorsPolicy);
 
         app.MapGet("/public/products/{id}", async (string id, HttpContext http, WebsiteCatalog catalog) =>

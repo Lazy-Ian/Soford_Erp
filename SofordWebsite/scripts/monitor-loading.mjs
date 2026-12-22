@@ -2,16 +2,24 @@
 import {createRequire} from "node:module";
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || "playwright-core");
 const live=process.argv.includes("--live");
+const constrained=process.argv.includes("--slow-mobile");
 const base=new URL(live?"https://stepnex.cn/soford/":"http://127.0.0.1:5187/soford/");
 const browser=await chromium.launch({channel:process.env.PW_CHANNEL || "msedge"});
 const p95=values=>values.length ? values.sort((a,b)=>a-b)[Math.ceil(values.length*.95)-1] : null;
 try {
-  for(const width of [390,1440]){
+  for(const width of constrained?[390]:[390,1440]){
     const samples=[];
     for(let run=0;run<5;run++){
       const utc=new Date().toISOString();
       const page=await browser.newPage({viewport:{width,height:844},isMobile:width===390,
-        deviceScaleFactor:width===390?2:1,hasTouch:width===390,serviceWorkers:"block"});
+        deviceScaleFactor:constrained?3:width===390?2:1,hasTouch:width===390,serviceWorkers:"block"});
+      if(constrained){
+        const client=await page.context().newCDPSession(page);
+        await client.send("Network.enable");
+        await client.send("Network.emulateNetworkConditions",{offline:false,latency:180,
+          downloadThroughput:200000,uploadThroughput:75000,connectionType:"cellular3g"});
+        await page.addInitScript(()=>Object.defineProperty(navigator,"connection",{value:{effectiveType:"3g"}}));
+      }
       await page.route("**/*",route=>{
         const req=route.request(),url=new URL(req.url());
         const allowed=url.origin===base.origin && url.pathname.startsWith(base.pathname)
@@ -38,7 +46,7 @@ try {
             img.decode().then(()=>{
               if(window.sample.first!==null) return;
               const first=performance.now();
-              Object.assign(window.sample,{first:Math.round(first),decodeWait:Math.round(first-loaded),
+              Object.assign(window.sample,{photo:resource,first:Math.round(first),decodeWait:Math.round(first-loaded),
                 imageStart:resource ? Math.round(resource.startTime) : null,
                 imageDuration:resource ? Math.round(resource.duration) : null,
                 loadDelay:resource ? Math.round(loaded-resource.responseEnd) : null});
@@ -62,7 +70,16 @@ try {
           const cutoff=api[0]?.startTime ?? nav.domContentLoadedEventEnd;
           const longTaskMs=Math.round(window.sample.longTasks.reduce((total,[start,duration])=>
             total+Math.max(0,Math.min(duration,cutoff-start)),0));
-          return {assets,longTaskMs,documentEnd:Math.round(nav.responseEnd),domReady:Math.round(nav.domContentLoadedEventEnd),
+          const timing=r=>r?.requestStart ? {
+            dns:Math.round(r.domainLookupEnd-r.domainLookupStart),
+            connect:Math.round(r.connectEnd-r.connectStart),
+            tls:r.secureConnectionStart?Math.round(r.connectEnd-r.secureConnectionStart):0,
+            wait:Math.round(r.responseStart-r.requestStart),download:Math.round(r.responseEnd-r.responseStart),
+            bytes:r.encodedBodySize,protocol:r.nextHopProtocol
+          } : null;
+          return {documentTiming:timing(nav),imageTiming:timing(window.sample.photo),
+            catalogMs:api[0]?.serverTiming.find(t=>t.name==="catalog")?.duration??null,
+            assets,longTaskMs,documentEnd:Math.round(nav.responseEnd),domReady:Math.round(nav.domContentLoadedEventEnd),
             utc,first,lcp,imageStart,imageDuration,loadDelay,decodeWait,
             apiStart:api.length ? Math.round(api[0].startTime) : null,
             apiEnd:api.length ? Math.round(api[0].responseEnd) : null,
@@ -78,7 +95,7 @@ try {
         await page.close();
       }
     }
-    console.log(JSON.stringify({base:base.href,width,samples,listP95:p95(samples.flatMap(s=>s.list))}));
+    console.log(JSON.stringify({base:base.href,width,profile:constrained?"simulated-3g":"unthrottled",samples,listP95:p95(samples.flatMap(s=>s.list))}));
     if(samples.some(s=>!s.first || !s.lcp || s.list.length!==1 || s.status!==200 || s.imageDuration==null || s.assets.length!==5 || s.assets.some(a=>a.status!==200))) process.exitCode=1;
   }
 } finally { await browser.close(); }

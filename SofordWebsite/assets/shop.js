@@ -1902,7 +1902,7 @@ function catalogImageWidth() {
   if (width >= 360 && width <= 600 && !saved("list",false)) {
     const pixels=(width-44)/2 * (globalThis.devicePixelRatio || 1);
     if (pixels<=200) return 200;
-    if (pixels<=350) return 350;
+    if (pixels<=350 || globalThis.navigator?.connection?.effectiveType==="3g") return 350;
   }
   return cardImageWidth();
 }

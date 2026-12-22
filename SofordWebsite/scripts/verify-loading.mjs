@@ -293,6 +293,11 @@ try {
       assert.ok(lists[0].get("ids").split(",").includes("1001"));
       if(width===390) {
         await page.evaluate(()=>sessionStorage.clear());
+        await page.setViewportSize({width:390,height:844});
+        await page.addInitScript(()=>{
+          Object.defineProperty(window,"devicePixelRatio",{value:3});
+          Object.defineProperty(navigator,"connection",{value:{effectiveType:"3g"}});
+        });
         photos.length=0;
         lists.length=0;
         scriptsReady=new Promise(resolve=>{releaseScripts=resolve;});
@@ -304,6 +309,10 @@ try {
         await page.waitForFunction(()=>document.querySelector("[data-grid] .card:nth-child(2) img")?.naturalWidth===400);
         assert.equal(lists.length,1);
         for(const path of firstPhotos) assert.equal(photos.filter(p=>p===path).length,1,path);
+        assert.equal(await card.locator("img").first().getAttribute("src"),"https://sc04.alicdn.com"+firstPhotos[0]);
+        const lastCard=page.locator("[data-grid] .card").last();
+        await lastCard.scrollIntoViewIfNeeded();
+        await page.waitForFunction(()=>document.querySelector("[data-grid] .card:last-child img").naturalWidth===400);
       }
     }
     assert.deepEqual(errors,[]);

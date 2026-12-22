@@ -1217,7 +1217,8 @@ function renderCatalog() {
       img.src=img.dataset.cardSrc;
       delete img.dataset.cardSrc;
     }
-  },{rootMargin:lightCatalog() ? "200px 0px" : "480px 0px"}) : null;
+  },{rootMargin:navigator.connection?.effectiveType==="3g" && innerWidth<=600
+    ? "32px 0px" : lightCatalog() ? "200px 0px" : "480px 0px"}) : null;
   function markUpdating() {
     grid.setAttribute("aria-busy","true");
     moreBtn.disabled = true;

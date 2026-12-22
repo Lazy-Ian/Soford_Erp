@@ -166,6 +166,11 @@ test("high density phone cards avoid oversizing images and preserve list quality
   ctx.save("list",false);
   ctx.devicePixelRatio=3;
   assert.equal(ctx.catalogImageWidth(),500);
+  ctx.navigator={connection:{effectiveType:"3g"}};
+  assert.equal(ctx.catalogImageWidth(),350);
+  ctx.save("list",true);
+  assert.equal(ctx.catalogImageWidth(),500);
+  ctx.save("list",false);
   ctx.innerWidth=430;
   ctx.devicePixelRatio=1;
   assert.equal(ctx.catalogImageWidth(),200);

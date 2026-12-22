@@ -1,0 +1,13 @@
+[Unit]
+Description=Soford public catalog and CDN synthetic checks
+After=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+TimeoutStartSec=70
+ExecStart=/usr/bin/python3 -I /usr/local/lib/soford/monitor-catalog.py

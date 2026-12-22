@@ -40,13 +40,15 @@
               sessionStorage.getItem("soford.list")==="true" || navigator.connection?.saveData ||
               /^(slow-)?2g$/.test(navigator.connection?.effectiveType) || navigator.deviceMemory<=2) return;
           const pixels=(innerWidth-44)/2 * devicePixelRatio;
-          const width=pixels<=200 ? 200 : pixels<=350 || devicePixelRatio<2 ? 350 : 500;
+          const medium=pixels<=350 || devicePixelRatio<2 || navigator.connection?.effectiveType==="3g";
+          const width=pixels<=200 ? 200 : medium ? 350 : 500;
           for (const item of result.items.slice(0,2)) {
             const src=item.images[0];
             if (!/^https:\/\/sc04\.alicdn\.com\/[^?#]+\.(jpg|png)$/i.test(src)) continue;
             const link=document.createElement("link");
             link.rel="preload";
             link.as="image";
+            link.fetchPriority="high";
             link.referrerPolicy="no-referrer";
             link.href=src+"_"+width+"x"+width+".jpg_.webp";
             document.head.append(link);

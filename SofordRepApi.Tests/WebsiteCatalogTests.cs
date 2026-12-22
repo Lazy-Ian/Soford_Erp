@@ -140,8 +140,12 @@ public class WebsiteCatalogEndpointTests(ErpFactory factory) : IClassFixture<Erp
         var firstSync = await admin.PostAsJsonAsync("/api/website/catalog/sync", new { productIds = new[] { created.Id } });
         Assert.Equal(HttpStatusCode.OK, firstSync.StatusCode);
         Assert.Equal(1, (await firstSync.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("succeeded").GetInt32());
+        var catalog = factory.Services.GetRequiredService<WebsiteCatalog>();
+        var reads = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => catalog.ListAsync())));
+        Assert.All(reads, items => Assert.Same(reads[0], items));
         var listResponse = await factory.CreateClient().SendAsync(request);
         Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
+        Assert.Matches(@"^catalog;dur=\d+\.\d{2}$", Assert.Single(listResponse.Headers.GetValues("Server-Timing")));
         Assert.Equal("http://localhost:5180", listResponse.Headers.GetValues("Access-Control-Allow-Origin").Single());
         var list = await listResponse.Content.ReadFromJsonAsync<JsonElement>();
         var item = Assert.Single(list.EnumerateArray(), x => x.GetProperty("id").GetString() == "1600123456789");
