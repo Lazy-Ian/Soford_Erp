@@ -35,7 +35,7 @@ try {
     const slowSearch=new Promise(resolve=>{releaseOld=resolve;});
     const lists=[];
     let releaseScripts;
-    const scriptsReady=new Promise(resolve=>{releaseScripts=resolve;});
+    let scriptsReady=new Promise(resolve=>{releaseScripts=resolve;});
     await page.route("**/*",async route=>{
       const request=route.request(), url=new URL(request.url());
       if(request.method()!=="GET") { blocked++; return route.abort(); }
@@ -291,6 +291,20 @@ try {
       assert.equal(lists.length,1);
       assert.equal(lists[0].get("lang"),"ar");
       assert.ok(lists[0].get("ids").split(",").includes("1001"));
+      if(width===390) {
+        await page.evaluate(()=>sessionStorage.clear());
+        photos.length=0;
+        lists.length=0;
+        scriptsReady=new Promise(resolve=>{releaseScripts=resolve;});
+        const firstPhotos=["/qa/0.jpg","/qa/1.png"].map(path=>path+"_350x350.jpg_.webp");
+        const earlyImages=firstPhotos.map(path=>page.waitForRequest(r=>new URL(r.url()).pathname===path));
+        await page.goto(catalog.href,{waitUntil:"commit"});
+        await Promise.all(earlyImages);
+        releaseScripts();
+        await page.waitForFunction(()=>document.querySelector("[data-grid] .card:nth-child(2) img")?.naturalWidth===400);
+        assert.equal(lists.length,1);
+        for(const path of firstPhotos) assert.equal(photos.filter(p=>p===path).length,1,path);
+      }
     }
     assert.deepEqual(errors,[]);
     assert.equal(blocked,0);

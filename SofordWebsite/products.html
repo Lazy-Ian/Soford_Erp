@@ -28,9 +28,30 @@
         for (const [key,value] of Object.entries({limit:24,offset:0,id:"",ids:"",view:"list",cards:1,lang}))
           params.set(key,value);
         const url = new URL("public/products",location.href).pathname + "?" + params;
-        const response = fetch(url,{credentials:"omit",signal:AbortSignal.timeout(20000)});
-        response.catch(()=>{}); // site.js handles errors, including failures before it loads.
-        window.sofordFirstList = {url,response};
+        const data = fetch(url,{credentials:"omit",signal:AbortSignal.timeout(20000)}).then(response=>{
+          if (!response.ok) throw new Error(String(response.status));
+          return response.json();
+        });
+        window.sofordFirstList = {url,data};
+        // Only overlap the two eager grid thumbnails when the app is still loading.
+        // Match catalogImageWidth and thumbUrl, leaving other layouts to the renderer.
+        data.then(result=>{
+          if (!window.sofordFirstList || innerWidth<360 || innerWidth>600 ||
+              sessionStorage.getItem("soford.list")==="true" || navigator.connection?.saveData ||
+              /^(slow-)?2g$/.test(navigator.connection?.effectiveType) || navigator.deviceMemory<=2) return;
+          const pixels=(innerWidth-44)/2 * devicePixelRatio;
+          const width=pixels<=200 ? 200 : pixels<=350 || devicePixelRatio<2 ? 350 : 500;
+          for (const item of result.items.slice(0,2)) {
+            const src=item.images[0];
+            if (!/^https:\/\/sc04\.alicdn\.com\/[^?#]+\.(jpg|png)$/i.test(src)) continue;
+            const link=document.createElement("link");
+            link.rel="preload";
+            link.as="image";
+            link.referrerPolicy="no-referrer";
+            link.href=src+"_"+width+"x"+width+".jpg_.webp";
+            document.head.append(link);
+          }
+        }).catch(()=>{}); // The main loader handles failures on the original promise.
       } catch { /* Storage unavailable: use normal startup. */ }
     })();
   </script>

@@ -258,16 +258,16 @@ async function fetchView(view, params, signal) {
   const url = SITE.catalogEndpoint + "?" + query;
   const first = window.sofordFirstList;
   delete window.sofordFirstList;
-  let response;
-  if (!signal && first?.url === url) response = await first.response;
+  let data;
+  if (!signal && first?.url === url) data = await first.data;
   else {
     const timeout=AbortSignal.timeout(20000);
-    response = await fetch(url, {
+    const response = await fetch(url, {
       credentials:"omit", signal:signal && AbortSignal.any ? AbortSignal.any([signal,timeout]) : timeout
     });
+    if (!response.ok) throw new Error(String(response.status));
+    data = await response.json();
   }
-  if (!response.ok) throw new Error(String(response.status));
-  const data = await response.json();
   if (Array.isArray(data)) return data.map(localProduct);
   if (data.items) data.items = data.items.map(localProduct);
   if (data.extra) data.extra = data.extra.map(localProduct);
