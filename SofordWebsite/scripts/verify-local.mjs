@@ -45,7 +45,7 @@ async function verify() {
         return route.fulfill({json:{items:rows,total:rows.length,size:rows.length,groups,extra:[],
           counts:Object.fromEntries(groups.map(g=>[g.id,g.count])),description:"QA description",bases:["USD/Square Meter"]}});
       }
-      if(["index.html","products.html","product.html"].includes(path) || /^assets\/[a-z0-9.-]+\.(js|css|png)$/i.test(path))
+      if(["index.html","products.html","product.html"].includes(path) || /^assets\/(?:fonts\/)?[a-z0-9.-]+\.(js|css|png|woff2)$/i.test(path))
         return route.fulfill({path:fileURLToPath(new URL("../"+path,import.meta.url))});
       return route.abort();
     }

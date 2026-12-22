@@ -1,9 +1,60 @@
 """Read-only synthetic checks. Emit one journal record, never HTML, URLs or visitor data."""
 import json
+import os
+from pathlib import Path
 import re
 import subprocess
 import sys
 from datetime import datetime, timezone
+
+
+# Initial synthetic budgets in ms, measured from the production host.
+BUDGET = {"origin": 500, "document": 1500, "catalog": 1500, "cdn": 2000}
+
+
+def update_alerts(report, previous):
+    """One incident per check. Escalate hard failures even during slowdowns."""
+    events, checks = [], {}
+    for name, limit in BUDGET.items():
+        sample = report[name]
+        old = previous.get("checks", {}).get(name, {})
+        active = old.get("active")
+        failed = sample.get("status") != 200 or not sample.get("valid")
+        reason = ("failed" if failed else "slow" if sample["totalMs"] > limit
+                  else "dns" if sample["dnsMs"] > 250 else None)
+        streak = old.get("bad", 0) + 1 if reason else 0
+        good = 0 if reason else old.get("good", 0) + 1
+        if (failed and active != "failed") or (not active and streak >= 3):
+            active = reason
+            events.append(("ALERT", name, reason))
+        elif active and good >= 2:
+            events.append(("RECOVERED", name, active))
+            active = None
+        checks[name] = {"active": active, "bad": streak, "good": good, "current": reason}
+    return {"utc": report["utc"], "checks": checks}, events
+
+
+def record_alerts(report, directory):
+    path = Path(directory) / "status.json"
+    previous = {}
+    if path.exists():
+        try:
+            previous = json.loads(path.read_text())
+            gap = datetime.fromisoformat(report["utc"]) - datetime.fromisoformat(previous["utc"])
+            if gap.total_seconds() > 30*60:
+                print("<4>MONITOR_GAP " + report["utc"], file=sys.stderr)
+                for check in previous["checks"].values():
+                    check["good"] = check["bad"] = 0
+        except (ValueError, KeyError, TypeError, AttributeError):
+            print("<3>MONITOR_STATE_INVALID", file=sys.stderr)
+            previous = {}
+    state, events = update_alerts(report, previous)
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(state, indent=2)+"\n")
+    temporary.replace(path)
+    for event, name, reason in events:
+        priority = 3 if event == "ALERT" else 5
+        print(f"<{priority}>{event} {name} {reason} {report['utc']}", file=sys.stderr)
 
 
 def measure(url):
@@ -50,6 +101,8 @@ def main():
     report["ok"] = all(report[k].get("status")==200 and report[k]["valid"]
                        for k in ("origin","document","catalog","cdn"))
     print(json.dumps(report, separators=(",",":")))
+    if os.environ.get("STATE_DIRECTORY"):
+        record_alerts(report, os.environ["STATE_DIRECTORY"])
     return 0 if report["ok"] else 1
 
 

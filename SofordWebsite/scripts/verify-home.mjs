@@ -29,7 +29,7 @@ try {
       priceMin:10,priceMax:12,currency:"USD",unit:"Square Meter",moq:100,leadTimeDays:7,
       specs:[["Thickness","20 mm"]],tiers:[],options:[],translations:[],keywords:[]
     }))});
-    if(path==="index.html" || /^assets\/[a-z0-9.-]+\.(js|css|png)$/i.test(path))
+    if(path==="index.html" || /^assets\/(?:fonts\/)?[a-z0-9.-]+\.(js|css|png|woff2)$/i.test(path))
       return route.fulfill({path:fileURLToPath(new URL("../"+path,import.meta.url))});
     return route.abort();
   });
@@ -56,6 +56,12 @@ try {
   for(const lang of ["en","zh","de","ar"]){
     await page.goto(origin+"/soford/index.html?lang="+lang);
     await page.waitForSelector(".hero-categories");
+    await page.waitForFunction(()=>document.querySelector("[data-fonts]").media==="all");
+    assert.equal(await page.locator('link[href*="fonts.googleapis.com"],link[href*="fonts.gstatic.com"]').count(),0);
+    assert.ok(await page.evaluate(async()=>{
+      const loaded=await Promise.all(["700 18px Archivo","400 16px Inter"].map(font=>document.fonts.load(font,"Soford")));
+      return loaded.every(faces=>faces.length && faces.every(face=>face.status==="loaded"));
+    }));
     assert.equal(await page.locator("html").getAttribute("lang"),lang);
     assert.equal(await page.locator(".cat").count(),5);
     if(lang==="de") assert.equal(await page.locator(".cat").first().getAttribute("data-category"),"rubber-rolls");

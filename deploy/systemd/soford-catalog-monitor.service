@@ -5,6 +5,9 @@ After=network-online.target
 [Service]
 Type=oneshot
 DynamicUser=yes
+StateDirectory=soford-catalog-monitor
+StateDirectoryMode=0750
+SyslogLevelPrefix=yes
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

@@ -78,7 +78,7 @@ try {
               groups:[{id:"gym-tiles",first:items[0],count:items.length}],
               counts:{"gym-tiles":items.length},bases:["USD/Square Meter"]}});
           }
-          if(["products.html","index.html","product.html"].includes(path) || /^assets\/[a-z0-9.-]+\.(?:js|css|png)$/i.test(path)) {
+          if(["products.html","index.html","product.html"].includes(path) || /^assets\/(?:fonts\/)?[a-z0-9.-]+\.(?:js|css|png|woff2)$/i.test(path)) {
             const {fileURLToPath}=await import("node:url");
             return route.fulfill({path:fileURLToPath(new URL("../"+path,import.meta.url))});
           }

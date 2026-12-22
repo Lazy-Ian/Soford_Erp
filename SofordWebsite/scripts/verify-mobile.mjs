@@ -51,7 +51,7 @@ for(const engine of [chromium,webkit]){
             extra:items.filter(p=>url.searchParams.get("ids")?.split(",").includes(p.id)),
             counts:{"gym-tiles":120},groups:[{id:"gym-tiles",first:items[0],count:120}],bases:["USD/Square Meter"]}});
         }
-        if(["index.html","products.html","product.html"].includes(path) || /^assets\/[a-z0-9.-]+\.(js|css)$/i.test(path))
+        if(["index.html","products.html","product.html"].includes(path) || /^assets\/(?:fonts\/)?[a-z0-9.-]+\.(js|css|woff2)$/i.test(path))
           return route.fulfill({path:fileURLToPath(new URL("../"+path,import.meta.url))});
         return route.abort();
       }
