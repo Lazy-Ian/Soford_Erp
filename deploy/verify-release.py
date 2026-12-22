@@ -1,4 +1,5 @@
 """Read-only deployment assertions, plus a honeypot POST that never creates an inquiry."""
+import hashlib
 import json
 import re
 import sys
@@ -35,7 +36,16 @@ assert isinstance(detail["description"], str)
 product_id = products[0]["id"]
 page = read("/soford/product.html?id=" + product_id)
 assert b"application/ld+json" in page and b'hreflang="ar"' in page
-assert revision.encode() in page and b"assets/shop.js" in page
+assets = json.loads(read("/soford/release.json"))["Release"]["Assets"]
+assert set(assets) >= {"shop.js", "site.js", "site.css", "fonts.css", "i18n.js", "i18n-extra.js"}
+home, listing = read("/soford/"), read("/soford/products.html")
+for name, key in assets.items():
+    assert re.fullmatch(r"[a-z0-9-]+\.(css|js)", name) and re.fullmatch(r"[a-f0-9]{24}", key)
+    path = f"assets/v/{key}/{name}"
+    assert all(path.encode() in html for html in (page, home, listing)), name
+    with urllib.request.urlopen(base + "/soford/" + path, timeout=15) as response:
+        assert "immutable" in response.headers.get("Cache-Control", ""), name
+        assert hashlib.sha256(response.read()).hexdigest()[:24] == key, name
 assert ("product.html?id=" + product_id + "</loc>").encode() in read("/soford/sitemap.xml")
 assert len(json.loads(read("/soford/public/products?view=list&limit=1"))["items"]) == 1
 try:

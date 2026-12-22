@@ -140,6 +140,9 @@ public class WebsiteBuyerTests
     public async Task SnapshotProtectsTranslationsOptionsAndSeo()
     {
         using var factory = new InquiryFactory();
+        var config = factory.Services.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>();
+        config["Release:Revision"] = new string('a', 40);
+        config["Release:Assets:shop.js"] = new string('b', 24);
         var repo = factory.Services.GetRequiredService<ProductRepository>();
         var row = await repo.CreateAsync(Draft());
         var client = factory.CreateClient();
@@ -152,6 +155,8 @@ public class WebsiteBuyerTests
         await repo.UpdateAsync(row.Id,p=>{p.WebsiteOptions="Red | 9";p.WebsiteTranslations="zh | Title | private";});
         Assert.Equal(1,(await repo.SyncWebsiteAsync([row.Id],false,"Test")).Failed);
         var html = WebUtility.HtmlDecode(await client.GetStringAsync(path));
+        Assert.Contains("assets/v/" + new string('b', 24) + "/shop.js", html);
+        Assert.Contains("assets/site.js?v=" + new string('a', 40), html);
         Assert.Contains("地垫",html);
         Assert.DoesNotContain("private",html);
         Assert.Contains("application/ld+json",html);

@@ -38,7 +38,14 @@ public static class WebsiteSeo
             if (!Languages.Contains(lang)) lang = "en";
             var template = Template.Value;
             if (config["Release:Revision"] is { Length: 40 } revision && revision.All(Uri.IsHexDigit))
-                template = System.Text.RegularExpressions.Regex.Replace(template, @"\?v=[a-zA-Z0-9-]+", "?v=" + revision);
+                template = System.Text.RegularExpressions.Regex.Replace(template,
+                    @"assets/([a-z0-9-]+\.(?:css|js))\?v=[a-zA-Z0-9-]+", match =>
+                    {
+                        var file = match.Groups[1].Value;
+                        var key = config["Release:Assets:" + file];
+                        return key is { Length: 24 } && key.All(Uri.IsHexDigit)
+                            ? $"assets/v/{key}/{file}" : $"assets/{file}?v={revision}";
+                    });
             var product = (await catalog.ListAsync()).FirstOrDefault(p => p.Id == id);
             if (product == null)
                 return Results.Content(template.Replace("</head>", "<meta name=\"robots\" content=\"noindex\"></head>"), "text/html",statusCode:404);

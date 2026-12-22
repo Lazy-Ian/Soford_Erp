@@ -79,14 +79,11 @@ finally {
 Copy-Item -Path (Join-Path $WebDir "dist\*") -Destination $WebOut -Recurse -Force
 Copy-Item -Path (Join-Path $Root "SofordWebsite\*.html") -Destination $WebsiteOut -Force
 Copy-Item -LiteralPath (Join-Path $Root "SofordWebsite\assets") -Destination (Join-Path $WebsiteOut "assets") -Recurse -Force
-# Version static URLs by commit so the seven-day cache cannot keep an older script after deploy.
+# Cache unchanged files across releases, including the API-rendered product page.
 $Utf8 = New-Object System.Text.UTF8Encoding($false)
-foreach ($HtmlFile in Get-ChildItem -LiteralPath $WebsiteOut -Filter '*.html') {
-    $HtmlText = [IO.File]::ReadAllText($HtmlFile.FullName)
-    $HtmlText = [regex]::Replace($HtmlText, '(assets/[^"''?]+\.(?:css|js))(?:\?v=[^"'']*)?', [System.Text.RegularExpressions.MatchEvaluator]{ param($match) $match.Groups[1].Value + '?v=' + $Revision })
-    [IO.File]::WriteAllText($HtmlFile.FullName, $HtmlText, $Utf8)
-}
-$Manifest = @{ Release = @{ Revision = $Revision; BuiltAtUtc = [DateTime]::UtcNow.ToString('o') } } | ConvertTo-Json
+$AssetJson = & node (Join-Path $Root "SofordWebsite\scripts\version-assets.mjs") $WebsiteOut
+if ($LASTEXITCODE -ne 0 -or !$AssetJson) { throw "Website asset versioning failed." }
+$Manifest = @{ Release = @{ Revision = $Revision; BuiltAtUtc = [DateTime]::UtcNow.ToString('o'); Assets = ($AssetJson | ConvertFrom-Json) } } | ConvertTo-Json -Depth 4
 foreach ($ReleaseFolder in @($ApiOut, $WebOut, $WebsiteOut)) {
     [IO.File]::WriteAllText((Join-Path $ReleaseFolder 'release.json'), $Manifest, $Utf8)
 }

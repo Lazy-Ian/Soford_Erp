@@ -19,13 +19,25 @@ unzip -oq "$archive" -d "$release" || unzip_status=$?
 # PowerShell Compress-Archive uses Windows separators; unzip extracts those successfully but exits 1.
 if [ "$unzip_status" -gt 1 ]; then exit "$unzip_status"; fi
 python3 - "$release" "$revision" <<'PY'
-import json, pathlib, sys
+import hashlib, json, pathlib, re, shutil, sys
 root, revision = pathlib.Path(sys.argv[1]), sys.argv[2]
 for area in ('api', 'web', 'website'):
     assert json.loads((root / area / 'release.json').read_text())['Release']['Revision'] == revision
 assert (root / 'api' / 'SofordRepApi.dll').is_file()
 assert (root / 'web' / 'index.html').is_file()
 assert (root / 'website' / 'product.html').is_file()
+site = root / 'website'
+previous = pathlib.Path('/opt/soford-website')
+for directory in (site, previous):
+    metadata = json.loads((directory / 'release.json').read_text())['Release']
+    for name, key in metadata.get('Assets', {}).items():
+        assert re.fullmatch(r'[a-z0-9-]+\.(css|js)', name) and re.fullmatch(r'[a-f0-9]{24}', key)
+        path = pathlib.Path('assets', 'v', key, name)
+        assert hashlib.sha256((directory / path).read_bytes()).hexdigest()[:24] == key
+        # Keep the preceding release's URLs reachable for pages open during deployment.
+        if directory == previous and not (site / path).exists():
+            (site / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(directory / path, site / path)
 PY
 nginx -t
 tar -czf "$snapshot/programs.tar.gz" -C /opt soford-erp/api soford-erp/web soford-website

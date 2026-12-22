@@ -64,7 +64,7 @@ try {
           const nav=performance.getEntriesByType("navigation")[0];
           const assets=performance.getEntriesByType("resource").filter(r=>{
             const url=new URL(r.name);
-            return url.origin===location.origin && /\/assets\/(site\.css|i18n-extra\.js|i18n\.js|shop\.js|site\.js)$/.test(url.pathname);
+            return url.origin===location.origin && /\/assets\/(?:v\/[a-f0-9]{24}\/)?(site\.css|i18n-extra\.js|i18n\.js|shop\.js|site\.js)$/.test(url.pathname);
           }).map(r=>({file:new URL(r.name).pathname.split("/").pop(),bytes:r.encodedBodySize,start:Math.round(r.startTime),
             end:Math.round(r.responseEnd),status:r.responseStatus}));
           const cutoff=api[0]?.startTime ?? nav.domContentLoadedEventEnd;
